@@ -227,7 +227,14 @@ Every `unsafe` block requires:
 
 ## 8. Revised Implementation Plan
 
-### Phase 1 — Correctness Kernel (Weeks 1-4)
+### Phase 0 — OSS MVP (Weeks 0-3)
+- Ship core end-user workflow: edge startup, CLI auth, `http/tcp` tunnel creation, and live status.
+- Implement minimal control API (tunnel create/list/delete) and token validation.
+- Deliver deterministic public endpoint routing behavior and single-node self-host deployment docs.
+
+**Exit criteria:** a new user can self-host and expose a local service in <15 minutes with documented steps.
+
+### Phase 1 — Correctness Kernel (Weeks 4-7)
 - Define core types/newtypes + state machine enums.
 - Implement error hierarchy with exhaustive mapping.
 - Build actor skeleton with bounded channels and cancellation.
@@ -235,19 +242,26 @@ Every `unsafe` block requires:
 
 **Exit criteria:** no panic paths in integration tests; bounded-memory soak run passes.
 
-### Phase 2 — Transport + Persistence (Weeks 5-8)
+### Phase 2 — Transport + Persistence (Weeks 8-11)
 - QUIC primary + WS fallback with identical control semantics.
 - redb persistence actor with replay chunk streaming.
 - Backpressure instrumentation and overload responses.
 
 **Exit criteria:** stable under induced packet loss + reconnect storm test.
 
-### Phase 3 — Introspection + Observability (Weeks 9-12)
+### Phase 3 — Introspection + Observability (Weeks 12-15)
 - Reflection and protocol-aware decode pipeline.
 - Structured tracing + metrics dashboards.
 - Property tests and fuzz harness integrated in CI.
 
 **Exit criteria:** p99 latency and memory budget targets met in load tests.
+
+### Phase 4 — Perfect OSS Alternative (Target-State)
+- Multi-tenant governance (scoped credentials, RBAC, auditability) and migration compatibility profile.
+- Multi-region reliability model with tested failover runbooks.
+- Automated SLO/security readiness gates with bounded introspection overhead.
+
+**Exit criteria:** platform demonstrates production-grade operability while preserving OSS portability and bounded-resource guarantees.
 
 ---
 
