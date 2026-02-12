@@ -1,137 +1,264 @@
-# Strategic Architecture: Project Grip
-## The RPC-Native Tunneling Platform for rpc.ag
+# Operational Architecture Revision: Project Grip (Rust-First, Failure-Intolerant)
+## CTO/Principal Rust Audit + Rebuilt Plan
 
-## 1. Executive Summary
-Grip is not merely a "localhost tunnel"; it is the Edge Connector for the rpc.ag global mesh. While incumbents like ngrok focus on generic HTTP webhooks, Grip is engineered specifically for the high-concurrency, schema-heavy world of RPC (gRPC, JSON-RPC, ConnectRPC) and blockchain infrastructure.
+## 1. Executive Constraints (Non-Negotiable)
+Grip is a low-latency control/data-plane system. We design for **predictable tail latency**, **bounded memory**, and **no panic paths in production**.
 
-It adheres to a "Zero-Config, High-Traction" philosophy:
+Hard constraints:
+- No implicit unbounded queues.
+- No `.unwrap()` / `.expect()` in runtime paths.
+- No blocking syscalls on async executors.
+- No architecture that requires coarse `Arc<Mutex<T>>` around hot shared state.
+- Backpressure is explicit at every ingress/egress boundary.
 
-- **Transport:** UDP/QUIC by default for performance, with seamless TCP fallback for enterprise firewalls.
-- **Observability:** Automatic, schema-aware introspection of binary protocols (gRPC) without manual configuration.
-- **Stability:** A strictly versioned, pre-compiled internal binary protocol (Grip Control Protocol) that guarantees backward compatibility.
+---
 
-## 2. Core Architecture: The "Iron Grip"
-The system is composed of three primary components, all written in idiomatic Rust.
+## 2. Architectural Audit of Prior Plan (Problems Found)
 
-### 2.1 The Transport Layer (QUIC + MASQUE)
-We abandon legacy TCP-over-TCP tunneling to eliminate Head-of-Line (HoL) blocking.
+### 2.1 Ownership & Contention Risks
+The original architecture implied shared mutable state between tunnel transport, protocol decode, logging, and UI replay. In Rust, this usually degenerates into:
+- `Arc<Mutex<SessionMap>>`
+- `Arc<RwLock<ConnState>>`
+- global caches with lock contention under high stream fan-out
 
-- **Primary Transport:** QUIC (via `quinn` & `h3`). This allows multiplexing thousands of streams over a single UDP connection. Packet loss on one stream (e.g., a large asset upload) does not stall RPC calls on another.
-- **The Firewall Fallback:** If UDP:443 is blocked, Grip silently downgrades to WebSocket over TLS 1.3 (`tokio-tungstenite`).
-- **Protocol:** We implement the IETF MASQUE standard (RFC 9298) for encapsulating traffic.
+**Risk:** lock convoying and latency spikes under burst load; accidental lock ordering deadlocks during shutdown.
 
-### 2.2 The Internal Protocol (GCP)
-The communication between the Agent (CLI) and the Edge (Server) is governed by the Grip Control Protocol (GCP). This is **not** user-configurable. It is a stable, pre-compiled binary contract defined in the `grip-proto` crate.
+### 2.2 I/O Model Ambiguity
+The prior plan did not isolate CPU-bound work from async I/O tasks:
+- protocol decode + reflection metadata transforms may become CPU-heavy
+- replay and persistence need strict async file model
 
-- **Serialization:** `rkyv` (Zero-Copy). Unlike `serde_json` or `bincode`, `rkyv` guarantees valid data layout in memory, allowing us to read network packets without parsing/allocating.
+**Risk:** starving Tokio reactor threads and introducing event-loop jitter.
 
-**Schema:**
+### 2.3 Protocol & Allocation Concerns
+The previous `ControlPacket` used `String` in hot packets (`token: String`), causing unavoidable heap allocations and copies in handshake paths.
 
-```rust
-// grip-proto/src/lib.rs
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
-pub enum ControlPacket {
-    /// "I am Agent v1.2, authenticating with Token X"
-    Hello { version: u16, token: String },
-    /// "Open a new bi-directional stream for Request ID #99"
-    StreamOpen { stream_id: u64, protocol: TunnelType },
-    /// "Keep-alive / Latency check"
-    Heartbeat { timestamp: u64 },
-}
-```
+**Risk:** avoidable alloc churn, inconsistent memory profile, and weak type guarantees.
 
-### 2.3 The "Smart" Agent (CLI)
-The CLI is a "Fat Binary" containing:
+### 2.4 Reliability Gaps
+Failure-mode coverage was under-specified:
+- FD exhaustion behavior undefined
+- network partitions and reconnection policy unspecified
+- integer bounds/overflow strategy absent
+- graceful shutdown semantics incomplete
 
-- **Tunnel Engine:** The `quinn` runtime.
-- **Introspection Engine:** A background service that polls localhost for `grpc.reflection.v1alpha`.
-- **Embedded UI:** A React/Vite dashboard compiled into the binary via `rust-embed`.
-- **TUI:** A `ratatui` based terminal interface for headless environments.
+---
 
-## 3. The Developer Experience (DX)
-### 3.1 The "Magic" Command
-The user runs one command. No flags required for basic usage.
+## 3. Rebuilt System Architecture (Correct-by-Construction)
 
-```bash
-$ grip 50051
-```
+### 3.1 Concurrency Model: Actorized, Sharded, Bounded
+Use a **message-passing architecture** with ownership-local state.
 
-What happens internally:
+#### Control-plane actors
+- `ConnSupervisor`: owns remote edge connectivity + reconnect state machine.
+- `StreamRegistry`: owns stream lifecycle table (sharded by `stream_id % N`).
+- `PersistenceWorker`: owns redb writes and replay indexing.
+- `IntrospectionWorker`: owns grpc reflection cache.
 
-1. **Auth:** Checks `~/.config/rpc.ag/grip.toml` or OS Keyring for a token.
-2. **Connect:** Establishes QUIC connection to `tunnel.rpc.ag`.
-3. **Probe:** The Agent sends a standard HTTP/2 PRI check to `localhost:50051`.
-   - If HTTP/2: It attempts to list gRPC services via Reflection.
-   - If HTTP/1: It treats it as standard web traffic.
-4. **Ready:** Displays: `https://dark-star.grip.rpc.ag -> localhost:50051`.
+Each actor has:
+- single mutable owner task
+- bounded `tokio::mpsc` inbox (`capacity` explicitly configured)
+- drop strategy (`TrySendError::Full`) translated into domain backpressure error
 
-### 3.2 The "Deep" Observability
-Grip differentiates itself by understanding RPCs.
+This removes coarse locks from hot paths. For cross-actor lookups:
+- prefer command/query channels
+- if read-mostly shared map is unavoidable, use `DashMap` with shard-aware keys and bounded key cardinality
 
-- **gRPC:** If Reflection is detected, the Web UI automatically decodes binary Protobuf payloads into editable JSON.
-- **JSON-RPC:** If a batch request is detected (common in Solana/Eth), the UI breaks it down into individual calls, highlighting failed sub-requests in red.
+### 3.2 Locking Policy (If Locks Are Unavoidable)
+Priority order:
+1. lock-free / actor ownership
+2. `parking_lot::{Mutex,RwLock}` with strict ordering
+3. `std::sync` only where poisoning semantics are intentionally desired
 
-### 3.3 Zero-Copy Replay
-To prevent OOM (Out of Memory) crashes on long-running sessions:
+Global lock hierarchy (must be documented in code):
+`ConfigLock < SessionMetaLock < ReplayIndexLock`
 
-- **Storage:** All request logs are written to an embedded `redb` database (ACID, pure Rust) in a temporary directory.
-- **Replay:** When a user clicks "Replay", the Agent uses `tokio::io::copy` to stream the payload from disk to the socket. RAM usage remains flat, even with 100MB payloads.
+Never hold a lock across `.await`.
 
-## 4. Implementation Strategy
-### 4.1 Workspace Structure
-We utilize a Cargo Workspace to enforce separation of concerns and compile-time guarantees.
+### 3.3 Async I/O Discipline
+- Network I/O: Tokio + Quinn async only.
+- File I/O: `tokio::fs` and async streaming adapters.
+- CPU-heavy decode/transforms: `tokio::task::spawn_blocking` on dedicated blocking pool; upper-bounded concurrency via semaphore.
+- TLS/key parsing and compression also offloaded if profiling indicates >100µs p99 per operation.
 
-```text
-grip/
-├── Cargo.toml              # Workspace root
-├── grip-proto/             # SHARED: rkyv definitions, error types
-├── grip-core/              # SHARED: Utility traits, config parsing
-├── grip-edge/              # SERVER: The relay running on rpc.ag infra
-│   └── src/main.rs         # Uses 'quinn', 'h3', 'redis' (for auth)
-├── grip-cli/               # CLIENT: The tool users download
-│   ├── src/tui.rs          # 'ratatui' interface
-│   ├── src/proxy.rs        # Local forwarding logic
-│   └── build.rs            # Embeds the UI assets
-└── grip-ui/                # FRONTEND: React + Vite + Protobuf.js
-```
+### 3.4 Transport Strategy
+- Primary: QUIC (`quinn`) with stream-level flow control configured from CLI profile (dev/default/high-throughput).
+- Fallback: WS over TLS (`tokio-tungstenite`) with identical control-plane semantics.
+- Keepalive and liveness:
+  - heartbeat interval jittered (to avoid herd synchronization)
+  - missed-heartbeat budget with exponential backoff reconnect + max cap
 
-### 4.2 Key Crate Selection
-- **Async Runtime:** `tokio` (Standard).
-- **QUIC:** `quinn` (Standard, used by iroh/cloud-hypervisor).
-- **HTTP/3:** `h3` (Interoperability).
-- **gRPC:** `tonic` (For the introspection client).
-- **TUI:** `ratatui` (Modern, rich terminal UIs).
-- **Storage:** `redb` (Fast, embedded, safe).
-- **Self-Update:** `self_update` (Essential for keeping the binary protocol in sync).
+### 3.5 Backpressure Contract (End-to-End)
+At each boundary, define capacity + overflow behavior:
+- inbound socket -> decode queue (bounded)
+- decode -> routing queue (bounded)
+- routing -> persistence queue (bounded)
+- replay reads -> network sink windowed chunking
 
-## 5. Roadmap & Rollout
-### Phase 1: The Iron Grip (Weeks 1-6)
-**Objective:** Stable, high-performance piping.
+Overflow options:
+- control-plane: reject with explicit overload error
+- telemetry/logging: lossy with dropped-count metric
+- replay: suspend producer and surface UI status `Backpressured`
 
-- [ ] Implement `grip-proto` with `rkyv`.
-- [ ] Build `grip-edge` server (QUIC + TCP fallback).
-- [ ] Build `grip-cli` with basic forwarding.
-- [ ] Auth integration: Verify JWTs against rpc.ag public keys.
+---
 
-**Milestone:** `grip 8080` works for a simple generic HTTP server.
+## 4. Data Model & Memory Layout Optimization
 
-### Phase 2: The Lens (Weeks 7-12)
-**Objective:** RPC Observability.
+### 4.1 Type-System Hardening (Invalid States Unrepresentable)
+Replace ad-hoc primitives with newtypes:
+- `SessionId(u64)`
+- `StreamId(NonZeroU64)`
+- `AgentVersion(u16)`
+- `AuthToken(Box<[u8]>)` (opaque bytes, avoids UTF-8 assumption)
+- `Port(NonZeroU16)`
 
-- [ ] Build the Embedded React UI (`grip-ui`).
-- [ ] Implement the tonic-reflection client in `grip-cli`.
-- [ ] Implement `redb` storage for request logging.
+Use enums for protocol state machines:
+- `ConnectionState::{Disconnected, Connecting, Handshaking, Active, Draining, Closed}`
+- transition methods return `Result<NextState, StateTransitionError>`
 
-**Milestone:** A user can see decoded gRPC requests in the local dashboard and replay them.
+### 4.2 Packet Representation
+Avoid heap-heavy packet fields in hot path:
+- prefer fixed-size fields for headers
+- use borrowed views (`&[u8]`) / `Bytes` for payload segments
+- parse-on-demand for debug/observability
 
-### Phase 3: The Mesh (Weeks 13+)
-**Objective:** Productization.
+`rkyv` remains viable if validation is enforced before access (`bytecheck`) and versioning strategy is explicit.
 
-- [ ] Custom Domains: `grip --domain my-api.grip.rpc.ag`.
-- [ ] Team Access: "Log in with rpc.ag" (Device Flow).
-- [ ] Rate Limiting: Enforce tiers at the Edge based on User ID.
+### 4.3 Layout + Cache Locality
+- Prefer `Vec<T>` over `Vec<Box<T>>` for stream metadata.
+- For high-frequency metrics/sample data, use SoA:
+  - `Vec<StreamId>`
+  - `Vec<Instant>`
+  - `Vec<u32>` status codes
+- Reorder struct fields by alignment to minimize padding.
+- For multi-thread counters, use cacheline padding (`crossbeam_utils::CachePadded`) to avoid false sharing.
 
-**Milestone:** Public launch as part of the rpc.ag suite.
+### 4.4 Copy Avoidance
+- `Cow<'a, [u8]>` for payload fields that are usually borrowed but occasionally mutated.
+- `Bytes`/`BytesMut` for network buffers with cheap clone semantics.
+- `Arc<[u8]>` for immutable blobs shared across actors.
 
-## 6. Closing Thought
-By anchoring Grip to rpc.ag, we solve the hardest problem of a tunneling tool: Trust. Developers already trust rpc.ag with their blockchain infrastructure. Grip becomes the natural extension of that trust—a tool that doesn't just "tunnel" traffic, but understands it, debugs it, and accelerates it.
+---
+
+## 5. Error Taxonomy & Reliability Engineering
+
+### 5.1 Domain Error Hierarchy
+Do not use blanket `anyhow::Result` across boundaries. Define:
+- `GripError` (top-level)
+  - `Transport(TransportError)`
+  - `Protocol(ProtocolError)`
+  - `Auth(AuthError)`
+  - `Storage(StorageError)`
+  - `Backpressure(BackpressureError)`
+  - `Resource(ResourceError)`
+  - `Shutdown(ShutdownError)`
+
+Implement with `thiserror`; preserve sources for observability.
+
+### 5.2 Edge Case Matrix (Mandatory Behaviors)
+- **Network partition:** bounded reconnect with jitter, resume streams if idempotent, otherwise fail-fast with explicit reason.
+- **FD exhaustion (`EMFILE`):** stop accepting new sessions, emit critical alert, retry with cooldown, expose health degraded status.
+- **Integer overflow:** use checked/saturating arithmetic by domain; compile with overflow checks in CI profiles.
+- **Serialization bombs:** enforce max frame size + nesting depth + decode budget.
+- **Thundering herd:** jittered timers, token-bucket retries, staged reconnect cohorts.
+
+### 5.3 Graceful Shutdown Protocol
+On SIGINT/SIGTERM:
+1. set global `CancellationToken`
+2. stop accepting new streams
+3. drain in-flight control messages (deadline bounded)
+4. flush persistence queue
+5. send close frames / FIN best effort
+6. force terminate after hard timeout with state snapshot
+
+Shutdown outcome must be observable via structured final summary log.
+
+---
+
+## 6. Performance Toolchain & Operational Observability
+
+### 6.1 Crate-Level Recommendations
+- Locking: `parking_lot` for low-overhead uncontended locks.
+- Hashing (non-adversarial internal maps): `ahash` for speed.
+- JSON decode in hot observability path: evaluate `simd-json` behind feature flag; fallback to `serde_json` for portability.
+- Channels: `tokio::mpsc` bounded for async ownership transfer; `crossbeam` for sync contexts.
+
+### 6.2 Instrumentation Requirements
+- Tracing: `tracing` + `tracing-subscriber` with span fields (`session_id`, `stream_id`, `peer`).
+- Metrics: `metrics` + exporter (Prometheus/OpenTelemetry).
+- Structured logs only (JSON in production).
+- p50/p95/p99 latency histograms for:
+  - stream open
+  - frame decode
+  - persistence commit
+  - replay start-to-first-byte
+
+### 6.3 Benchmark + Test Mandates
+- Criterion benchmarks for framing and routing hot paths.
+- Property-based tests (`proptest`) for:
+  - state machine transitions
+  - protocol round-trip invariants
+  - backpressure behavior under burst load
+- Fuzzing (`cargo-fuzz`) for packet parser + archived payload validation.
+
+---
+
+## 7. Security & Unsafe Code Policy
+
+### 7.1 DoS Surface Reduction
+- No unbounded channels.
+- No unbounded hashmap growth (enforce LRU/TTL caps for caches).
+- Input size limits at transport and protocol layers.
+- Timeouts on handshake, auth, reflection probes, and replay operations.
+
+### 7.2 Unsafe Usage Rule
+Unsafe is allowed only when a measured bottleneck justifies it.
+Every `unsafe` block requires:
+- a `// SAFETY:` comment describing invariants
+- proof of invariant establishment adjacent to code
+- tests that would fail if invariants are violated
+
+### 7.3 Crypto/Auth Handling
+- Zeroize token material after use where practical.
+- Opaque token type; avoid accidental logging via `Debug` redaction wrapper.
+- Constant-time comparison for secret material when applicable.
+
+---
+
+## 8. Revised Implementation Plan
+
+### Phase 1 — Correctness Kernel (Weeks 1-4)
+- Define core types/newtypes + state machine enums.
+- Implement error hierarchy with exhaustive mapping.
+- Build actor skeleton with bounded channels and cancellation.
+- Ship deterministic graceful shutdown.
+
+**Exit criteria:** no panic paths in integration tests; bounded-memory soak run passes.
+
+### Phase 2 — Transport + Persistence (Weeks 5-8)
+- QUIC primary + WS fallback with identical control semantics.
+- redb persistence actor with replay chunk streaming.
+- Backpressure instrumentation and overload responses.
+
+**Exit criteria:** stable under induced packet loss + reconnect storm test.
+
+### Phase 3 — Introspection + Observability (Weeks 9-12)
+- Reflection and protocol-aware decode pipeline.
+- Structured tracing + metrics dashboards.
+- Property tests and fuzz harness integrated in CI.
+
+**Exit criteria:** p99 latency and memory budget targets met in load tests.
+
+---
+
+## 9. Production Readiness Gates
+Before GA, all must pass:
+- Soak test (24h) with packet loss, disconnect churn, and replay load.
+- Resource chaos tests (`EMFILE`, low-memory pressure, disk latency injection).
+- Shutdown integrity test (no data-loss beyond explicitly lossy telemetry path).
+- Security review for DoS vectors + unsafe blocks.
+
+If any gate fails, launch is blocked.
+
+## 10. Final Position
+Grip should not be “a tunnel that usually works.” It must be a deterministic transport substrate with explicit failure semantics, bounded resource usage, and Rust-enforced invariants. If it cannot prove behavior under stress, it is not production-ready.
