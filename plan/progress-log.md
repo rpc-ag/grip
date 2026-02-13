@@ -6,3 +6,4 @@
 | 2026-02-13 | Phase 00 | Implement control API v1 for tunnel lifecycle and token validation | 8935c31e4f63229f0e5c7a1d69a4e7507a764f7f | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Implement ingress route resolution (host/path/tcp) and offline tunnel behavior | 6fe50725da92d3753498c9dac09300ab42ac1713 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Add endpoint policy module (naming rules, collision behavior, ownership) | 6196ddc1c8d803d61873469a4d9eb4ee915162a9 | `cargo test` (pass) |
+| 2026-02-13 | Phase 00 | Add dev deployment artifacts (Dockerfile + compose + sample env) | 82eaaf6a8adf9783f06a3cf5ef0b63f1aed77c8c | `cargo test` (pass) |
