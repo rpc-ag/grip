@@ -2,6 +2,7 @@ use grip::transport::adapter::{
     CloseReason, TransportAdapter, TransportAdapterError, TransportEvent, TransportFrame,
     TransportTarget,
 };
+use grip::transport::buffer_pool::TransportBufferPoolConfig;
 use grip::transport::ws::{
     WsConnectionState, WsFlowControlConfig, WsTransportAdapter, WsTransportConfig,
 };
@@ -18,7 +19,10 @@ async fn ws_handshake_connects_and_emits_connected_event() {
         .expect("connect should perform handshake and succeed");
 
     assert_eq!(adapter.state(), WsConnectionState::Connected);
-    let event = adapter.recv().await.expect("connected event should be queued");
+    let event = adapter
+        .recv()
+        .await
+        .expect("connected event should be queued");
     assert_eq!(
         event,
         TransportEvent::Connected {
@@ -35,7 +39,10 @@ async fn ws_stream_lifecycle_supports_send_recv_and_close() {
         .connect(target)
         .await
         .expect("connect should succeed");
-    let _ = adapter.recv().await.expect("connected event should be present");
+    let _ = adapter
+        .recv()
+        .await
+        .expect("connected event should be present");
 
     let frame = TransportFrame::new(11, b"ws-frame".to_vec());
     adapter
@@ -73,8 +80,14 @@ async fn ws_flow_control_config_limits_new_streams() {
     assert_eq!(adapter.config(), config);
 
     let target = TransportTarget::try_new("127.0.0.1:443").expect("target should be valid");
-    adapter.connect(target).await.expect("connect should succeed");
-    let _ = adapter.recv().await.expect("connected event should be present");
+    adapter
+        .connect(target)
+        .await
+        .expect("connect should succeed");
+    let _ = adapter
+        .recv()
+        .await
+        .expect("connected event should be present");
 
     adapter
         .send(TransportFrame::new(1, b"first-stream".to_vec()))
@@ -89,7 +102,10 @@ async fn ws_flow_control_config_limits_new_streams() {
         .send(TransportFrame::new(2, b"second-stream".to_vec()))
         .await
         .expect_err("new stream beyond limit should be rejected");
-    assert_eq!(err, TransportAdapterError::FlowControlExceeded { max_streams: 1 });
+    assert_eq!(
+        err,
+        TransportAdapterError::FlowControlExceeded { max_streams: 1 }
+    );
 }
 
 #[test]
@@ -109,5 +125,73 @@ fn ws_rejects_invalid_flow_control_config() {
         TransportAdapterError::InvalidConfig {
             reason: "max_streams must be >= 1"
         }
+    );
+}
+
+async fn run_ws_frame_churn(adapter: &mut WsTransportAdapter, frame_samples: usize) {
+    let target = TransportTarget::try_new("127.0.0.1:443").expect("target should be valid");
+    adapter
+        .connect(target)
+        .await
+        .expect("connect should succeed for churn test");
+    let _ = adapter
+        .recv()
+        .await
+        .expect("connected event should be present");
+
+    for idx in 0..frame_samples {
+        let stream_id = (idx % 8) as u64 + 1;
+        let payload = vec![(idx % 251) as u8; 512];
+        let frame = TransportFrame::new(stream_id, payload);
+        adapter
+            .send(frame.clone())
+            .await
+            .expect("send should succeed during churn test");
+        let observed = adapter
+            .recv()
+            .await
+            .expect("frame event should be emitted during churn test");
+        assert_eq!(observed, TransportEvent::Frame(frame));
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn ws_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline() {
+    const FRAME_SAMPLES: usize = 256;
+
+    let mut baseline = WsTransportAdapter::with_pool_config(
+        WsTransportConfig::default(),
+        TransportBufferPoolConfig::disabled(),
+    )
+    .expect("baseline adapter config should be valid");
+    run_ws_frame_churn(&mut baseline, FRAME_SAMPLES).await;
+    let baseline_metrics = baseline.buffer_pool_metrics();
+    assert_eq!(
+        baseline_metrics.frame_fresh_allocation_samples.len(),
+        FRAME_SAMPLES
+    );
+
+    let mut pooled = WsTransportAdapter::with_pool_config(
+        WsTransportConfig::default(),
+        TransportBufferPoolConfig::default(),
+    )
+    .expect("pooled adapter config should be valid");
+    run_ws_frame_churn(&mut pooled, FRAME_SAMPLES).await;
+    let pooled_metrics = pooled.buffer_pool_metrics();
+    assert_eq!(
+        pooled_metrics.frame_fresh_allocation_samples.len(),
+        FRAME_SAMPLES
+    );
+
+    let baseline_p99 = baseline_metrics.p99_fresh_allocations_per_frame();
+    let pooled_p99 = pooled_metrics.p99_fresh_allocations_per_frame();
+
+    assert!(
+        baseline_p99 > 0.0,
+        "disabled pool should produce non-zero allocation baseline"
+    );
+    assert!(
+        pooled_p99 <= baseline_p99 * 1.10 + f64::EPSILON,
+        "pooled p99 ({pooled_p99}) exceeded +10% baseline ({baseline_p99})"
     );
 }

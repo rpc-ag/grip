@@ -1,4 +1,5 @@
 pub mod adapter;
+pub mod buffer_pool;
 pub mod conformance;
 pub mod quic;
 pub mod ws;

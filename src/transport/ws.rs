@@ -2,6 +2,10 @@ use crate::transport::adapter::{
     CloseReason, TransportAdapter, TransportAdapterError, TransportAdapterKind, TransportEvent,
     TransportFrame, TransportResultFuture, TransportTarget,
 };
+use crate::transport::buffer_pool::{
+    QueuedTransportFrame, TransportBufferPool, TransportBufferPoolConfig,
+    TransportBufferPoolMetrics,
+};
 use std::collections::{BTreeSet, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -42,11 +46,19 @@ pub struct WsTransportAdapter {
     closed: bool,
     state: WsConnectionState,
     open_streams: BTreeSet<u64>,
-    pending_events: VecDeque<TransportEvent>,
+    pending_events: VecDeque<WsQueuedEvent>,
+    buffer_pool: TransportBufferPool,
 }
 
 impl WsTransportAdapter {
     pub fn with_config(config: WsTransportConfig) -> Result<Self, TransportAdapterError> {
+        Self::with_pool_config(config, TransportBufferPoolConfig::default())
+    }
+
+    pub fn with_pool_config(
+        config: WsTransportConfig,
+        pool_config: TransportBufferPoolConfig,
+    ) -> Result<Self, TransportAdapterError> {
         if config.flow_control.max_streams == 0 {
             return Err(TransportAdapterError::InvalidConfig {
                 reason: "max_streams must be >= 1",
@@ -70,6 +82,7 @@ impl WsTransportAdapter {
             state: WsConnectionState::Idle,
             open_streams: BTreeSet::new(),
             pending_events: VecDeque::new(),
+            buffer_pool: TransportBufferPool::new(pool_config),
         })
     }
 
@@ -80,6 +93,17 @@ impl WsTransportAdapter {
     pub fn state(&self) -> WsConnectionState {
         self.state
     }
+
+    pub fn buffer_pool_metrics(&self) -> TransportBufferPoolMetrics {
+        self.buffer_pool.metrics()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WsQueuedEvent {
+    Connected { authority: String },
+    Frame(QueuedTransportFrame),
+    Closed(CloseReason),
 }
 
 impl TransportAdapter for WsTransportAdapter {
@@ -96,7 +120,7 @@ impl TransportAdapter for WsTransportAdapter {
             self.closed = false;
             self.connected_authority = Some(target.authority.clone());
             self.state = WsConnectionState::Connected;
-            self.pending_events.push_back(TransportEvent::Connected {
+            self.pending_events.push_back(WsQueuedEvent::Connected {
                 authority: target.authority,
             });
             Ok(())
@@ -119,16 +143,27 @@ impl TransportAdapter for WsTransportAdapter {
                 });
             }
             self.open_streams.insert(frame.stream_id);
-            self.pending_events.push_back(TransportEvent::Frame(frame));
+            let queued_frame = self.buffer_pool.queue_frame(frame);
+            self.pending_events
+                .push_back(WsQueuedEvent::Frame(queued_frame));
             Ok(())
         })
     }
 
     fn recv<'a>(&'a mut self) -> TransportResultFuture<'a, TransportEvent> {
         Box::pin(async move {
-            self.pending_events
+            let queued = self
+                .pending_events
                 .pop_front()
-                .ok_or(TransportAdapterError::NoPendingEvent)
+                .ok_or(TransportAdapterError::NoPendingEvent)?;
+            let event = match queued {
+                WsQueuedEvent::Connected { authority } => TransportEvent::Connected { authority },
+                WsQueuedEvent::Frame(frame) => {
+                    TransportEvent::Frame(self.buffer_pool.materialize_frame(frame))
+                }
+                WsQueuedEvent::Closed(reason) => TransportEvent::Closed(reason),
+            };
+            Ok(event)
         })
     }
 
@@ -144,7 +179,7 @@ impl TransportAdapter for WsTransportAdapter {
             self.closed = true;
             self.state = WsConnectionState::Closed;
             self.open_streams.clear();
-            self.pending_events.push_back(TransportEvent::Closed(reason));
+            self.pending_events.push_back(WsQueuedEvent::Closed(reason));
             Ok(())
         })
     }
