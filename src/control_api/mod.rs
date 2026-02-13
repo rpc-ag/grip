@@ -25,11 +25,19 @@ impl ControlApiState {
     where
         I: IntoIterator<Item = SeedToken>,
     {
+        Self::with_seed_token_records(tokens.into_iter().map(SeedTokenRecord::from))
+    }
+
+    pub fn with_seed_token_records<I>(tokens: I) -> Self
+    where
+        I: IntoIterator<Item = SeedTokenRecord>,
+    {
         let token_records = tokens
             .into_iter()
             .map(|token| TokenRecord {
                 owner_id: token.owner_id,
                 token_hash: hash_token(&token.token),
+                state: token.state,
             })
             .collect();
 
@@ -72,6 +80,52 @@ pub struct SeedToken {
     pub token: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedTokenState {
+    Active,
+    Revoked,
+    Expired,
+}
+
+#[derive(Debug, Clone)]
+pub struct SeedTokenRecord {
+    pub owner_id: String,
+    pub token: String,
+    pub state: SeedTokenState,
+}
+
+impl SeedTokenRecord {
+    pub fn active(owner_id: impl Into<String>, token: impl Into<String>) -> Self {
+        Self {
+            owner_id: owner_id.into(),
+            token: token.into(),
+            state: SeedTokenState::Active,
+        }
+    }
+
+    pub fn revoked(owner_id: impl Into<String>, token: impl Into<String>) -> Self {
+        Self {
+            owner_id: owner_id.into(),
+            token: token.into(),
+            state: SeedTokenState::Revoked,
+        }
+    }
+
+    pub fn expired(owner_id: impl Into<String>, token: impl Into<String>) -> Self {
+        Self {
+            owner_id: owner_id.into(),
+            token: token.into(),
+            state: SeedTokenState::Expired,
+        }
+    }
+}
+
+impl From<SeedToken> for SeedTokenRecord {
+    fn from(value: SeedToken) -> Self {
+        Self::active(value.owner_id, value.token)
+    }
+}
+
 #[derive(Debug)]
 struct ControlStore {
     next_tunnel_id: u64,
@@ -84,6 +138,7 @@ struct ControlStore {
 struct TokenRecord {
     owner_id: String,
     token_hash: [u8; 32],
+    state: SeedTokenState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -155,6 +210,18 @@ pub enum ControlApiError {
         help("Re-run login and retry with a valid token.")
     )]
     TokenInvalid,
+    #[error("authentication token is revoked")]
+    #[diagnostic(
+        code(grip::control_api::token_revoked),
+        help("Re-authenticate with a non-revoked token.")
+    )]
+    TokenRevoked,
+    #[error("authentication token is expired")]
+    #[diagnostic(
+        code(grip::control_api::token_expired),
+        help("Refresh the token and retry.")
+    )]
+    TokenExpired,
     #[error("request body validation failed: {0}")]
     #[diagnostic(
         code(grip::control_api::invalid_request),
@@ -198,6 +265,8 @@ impl ControlApiError {
         match self {
             Self::TokenMissing => "CONTROL_TOKEN_MISSING",
             Self::TokenInvalid => "CONTROL_TOKEN_INVALID",
+            Self::TokenRevoked => "CONTROL_TOKEN_REVOKED",
+            Self::TokenExpired => "CONTROL_TOKEN_EXPIRED",
             Self::InvalidRequest(_) => "CONTROL_INVALID_REQUEST",
             Self::EndpointNameInvalid => "CONTROL_ENDPOINT_NAME_INVALID",
             Self::EndpointNameConflict(_) => "CONTROL_ENDPOINT_NAME_CONFLICT",
@@ -211,6 +280,8 @@ impl ControlApiError {
         match self {
             Self::TokenMissing => "Provide `Authorization: Bearer <token>` in the request.",
             Self::TokenInvalid => "Re-run login and retry with a valid token.",
+            Self::TokenRevoked => "Re-authenticate with a non-revoked token.",
+            Self::TokenExpired => "Refresh the token and retry.",
             Self::InvalidRequest(_) => "Fix the invalid request field and retry.",
             Self::EndpointNameInvalid => {
                 "Use lowercase letters, digits, and `-` for endpoint names."
@@ -226,7 +297,9 @@ impl ControlApiError {
 
     pub fn status_code(&self) -> StatusCode {
         match self {
-            Self::TokenMissing | Self::TokenInvalid => StatusCode::UNAUTHORIZED,
+            Self::TokenMissing | Self::TokenInvalid | Self::TokenRevoked | Self::TokenExpired => {
+                StatusCode::UNAUTHORIZED
+            }
             Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             Self::EndpointNameInvalid => StatusCode::BAD_REQUEST,
             Self::EndpointNameConflict(_) => StatusCode::CONFLICT,
@@ -404,11 +477,24 @@ fn authenticate_owner(
         .map_err(|_| ControlApiError::StateUnavailable)?;
 
     let mut matched_owner: Option<String> = None;
+    let mut matched_revoked = false;
+    let mut matched_expired = false;
     for record in &store.tokens {
         let is_match = record.token_hash.ct_eq(&token_hash).unwrap_u8() == 1;
         if is_match {
-            matched_owner = Some(record.owner_id.clone());
+            match record.state {
+                SeedTokenState::Active => matched_owner = Some(record.owner_id.clone()),
+                SeedTokenState::Revoked => matched_revoked = true,
+                SeedTokenState::Expired => matched_expired = true,
+            }
         }
+    }
+
+    if matched_revoked {
+        return Err(ControlApiError::TokenRevoked);
+    }
+    if matched_expired {
+        return Err(ControlApiError::TokenExpired);
     }
 
     matched_owner.ok_or(ControlApiError::TokenInvalid)

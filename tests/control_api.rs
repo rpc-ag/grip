@@ -1,6 +1,6 @@
 use axum::body::{to_bytes, Body};
 use axum::http::{Method, Request, StatusCode};
-use grip::control_api::{self, SeedToken};
+use grip::control_api::{self, SeedToken, SeedTokenRecord};
 use grip::endpoint_policy::EndpointAuditAction;
 use serde_json::json;
 use tower::ServiceExt;
@@ -17,6 +17,11 @@ fn app() -> (axum::Router, control_api::ControlApiState) {
         },
     ]);
     (control_api::router(state.clone()), state)
+}
+
+fn app_with_token_records(records: Vec<SeedTokenRecord>) -> axum::Router {
+    let state = control_api::ControlApiState::with_seed_token_records(records);
+    control_api::router(state)
 }
 
 #[tokio::test]
@@ -180,6 +185,144 @@ async fn token_validation_endpoint_checks_bearer_token() {
     assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
     let error = read_json(missing).await;
     assert_eq!(error["error"]["code"], "CONTROL_TOKEN_MISSING");
+}
+
+#[tokio::test]
+async fn invalid_token_is_rejected_for_validate_and_create() {
+    let app = app_with_token_records(vec![SeedTokenRecord::active("alice", "alice-active-token")]);
+
+    let validate = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/tokens/validate")
+                .header("authorization", "Bearer unknown-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(validate.status(), StatusCode::UNAUTHORIZED);
+    let validate_error = read_json(validate).await;
+    assert_eq!(validate_error["error"]["code"], "CONTROL_TOKEN_INVALID");
+
+    let create = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer unknown-token")
+                .body(Body::from(
+                    json!({
+                        "name": "api",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create.status(), StatusCode::UNAUTHORIZED);
+    let create_error = read_json(create).await;
+    assert_eq!(create_error["error"]["code"], "CONTROL_TOKEN_INVALID");
+}
+
+#[tokio::test]
+async fn revoked_token_is_rejected_for_validate_and_create() {
+    let app = app_with_token_records(vec![SeedTokenRecord::revoked(
+        "alice",
+        "alice-revoked-token",
+    )]);
+
+    let validate = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/tokens/validate")
+                .header("authorization", "Bearer alice-revoked-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(validate.status(), StatusCode::UNAUTHORIZED);
+    let validate_error = read_json(validate).await;
+    assert_eq!(validate_error["error"]["code"], "CONTROL_TOKEN_REVOKED");
+
+    let create = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-revoked-token")
+                .body(Body::from(
+                    json!({
+                        "name": "api",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create.status(), StatusCode::UNAUTHORIZED);
+    let create_error = read_json(create).await;
+    assert_eq!(create_error["error"]["code"], "CONTROL_TOKEN_REVOKED");
+}
+
+#[tokio::test]
+async fn expired_token_is_rejected_for_validate_and_create() {
+    let app = app_with_token_records(vec![SeedTokenRecord::expired(
+        "alice",
+        "alice-expired-token",
+    )]);
+
+    let validate = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/tokens/validate")
+                .header("authorization", "Bearer alice-expired-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(validate.status(), StatusCode::UNAUTHORIZED);
+    let validate_error = read_json(validate).await;
+    assert_eq!(validate_error["error"]["code"], "CONTROL_TOKEN_EXPIRED");
+
+    let create = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-expired-token")
+                .body(Body::from(
+                    json!({
+                        "name": "api",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create.status(), StatusCode::UNAUTHORIZED);
+    let create_error = read_json(create).await;
+    assert_eq!(create_error["error"]["code"], "CONTROL_TOKEN_EXPIRED");
 }
 
 #[tokio::test]

@@ -12,6 +12,8 @@ Endpoints require `Authorization: Bearer <token>`.
 
 - Missing token returns `401` with error code `CONTROL_TOKEN_MISSING`.
 - Invalid token returns `401` with error code `CONTROL_TOKEN_INVALID`.
+- Revoked token returns `401` with error code `CONTROL_TOKEN_REVOKED`.
+- Expired token returns `401` with error code `CONTROL_TOKEN_EXPIRED`.
 
 Token matching uses a constant-time comparison against stored token hashes.
 
