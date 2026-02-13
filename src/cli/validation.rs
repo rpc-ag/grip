@@ -1,6 +1,7 @@
 use crate::cli::commands::Command;
-use crate::cli::{Cli, HELP_CONVENTIONS};
-use std::fmt;
+use crate::cli::Cli;
+use miette::Diagnostic;
+use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidatedCli {
@@ -37,27 +38,20 @@ pub struct StatusConfig {
     pub live: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Error, Diagnostic)]
 pub enum CliValidationError {
+    #[error("login token cannot be empty")]
+    #[diagnostic(
+        code(grip::cli::login_token_empty),
+        help("Pass a non-empty `--token` value, for example `grip login --token <TOKEN>`.")
+    )]
     LoginTokenEmpty,
+    #[error("http --path `{0}` is invalid: it must start with `/` and contain no whitespace")]
+    #[diagnostic(
+        code(grip::cli::http_path_invalid),
+        help("Use a path such as `/` or `/api` with no whitespace.")
+    )]
     HttpPathInvalid(String),
-}
-
-impl fmt::Display for CliValidationError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::LoginTokenEmpty => write!(
-                f,
-                "login token cannot be empty.\n{}",
-                validation_help_suffix()
-            ),
-            Self::HttpPathInvalid(path) => write!(
-                f,
-                "http --path `{path}` is invalid: it must start with `/` and contain no whitespace.\n{}",
-                validation_help_suffix()
-            ),
-        }
-    }
 }
 
 pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
@@ -88,11 +82,4 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
 
 fn is_valid_http_path(path: &str) -> bool {
     path.starts_with('/') && !path.chars().any(char::is_whitespace)
-}
-
-fn validation_help_suffix() -> String {
-    format!(
-        "Usage/configuration errors exit with code 2.\n{}",
-        HELP_CONVENTIONS
-    )
 }

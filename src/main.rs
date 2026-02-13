@@ -1,17 +1,24 @@
 use clap::Parser;
 use grip::cli::validation::{validate, ValidatedCommand};
 use grip::cli::Cli;
+use grip::error::GripError;
+use miette::Report;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
-    let validated = match validate(cli) {
-        Ok(validated) => validated,
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("{err}");
-            return ExitCode::from(2);
+            let exit_code = err.exit_code();
+            eprintln!("{:?}", Report::new(err));
+            ExitCode::from(exit_code)
         }
-    };
+    }
+}
+
+fn run() -> Result<(), GripError> {
+    let cli = Cli::parse();
+    let validated = validate(cli)?;
 
     match validated.command {
         ValidatedCommand::Login(_) => println!("login command accepted"),
@@ -28,5 +35,5 @@ fn main() -> ExitCode {
         }
         ValidatedCommand::Logout => println!("logout command accepted"),
     }
-    ExitCode::SUCCESS
+    Ok(())
 }
