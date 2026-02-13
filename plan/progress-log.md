@@ -57,3 +57,4 @@
 | 2026-02-13 | Phase 02 | Implement `TransportAdapter` trait and shared event model | e3b60ef78580bed6ee6c0919b43298e9d9c2fc5f | `cargo test --test transport_adapter_conformance_compile -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 02 | Build QUIC adapter path | 4484a701b505f50c0130e0fe0315ae4c59590533 | `cargo test --test quic_adapter_integration -- --test-threads=1 && cargo test --test transport_adapter_conformance_compile -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 02 | Build WS fallback adapter path | f31fc7ad26edfc07eb3739d173eb0497a985b689 | `cargo test --test ws_adapter_integration -- --test-threads=1 && cargo test --test transport_adapter_conformance_compile -- --test-threads=1` (pass) |
+| 2026-02-13 | Phase 02 | Implement reconnect policy machine | d63fbd4c0aab5ed693f2beffa34081104d166dd7 | `cargo test reconnect::tests --lib -- --test-threads=1 && cargo test --test reconnect_storm_smoke -- --test-threads=1` (pass) |
