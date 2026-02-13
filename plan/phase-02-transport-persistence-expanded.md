@@ -33,7 +33,7 @@
 - [ ] Replay streaming is chunked/windowed with explicit cancellation and timeout behavior.
 - [ ] CI includes chaos/fault test jobs for transport loss and reconnect storms.
 - [ ] Transport adapter loops use pooled buffer leases (no per-iteration fresh allocation in hot loop).
-- [ ] `rkyv` + `bytecheck` is implemented for data-plane metadata schema with version gates.
+- [x] `rkyv` + `bytecheck` is implemented for data-plane metadata schema with version gates.
 - [ ] Spawn instrumentation contract (`task_name`, `parent_id`) is verified for transport/persistence tasks.
 
 ## 3) Scope control
@@ -102,7 +102,7 @@
 - [x] Ticket: Implement replay chunk streaming — Deliverable: bounded, cancellable replay stream API — Verify: start-to-first-byte metrics and memory-bound integration tests. (done 2026-02-13, commit e4419cdb049014f78cb615b9b877d2696cb5b73c, tests: `cargo test --test replay_chunk_streaming -- --test-threads=1 && cargo test --test persistence_write_actor -- --test-threads=1` pass)
 - [x] Ticket: Add overload response mapping — Deliverable: explicit error/status mapping per boundary — Verify: overload integration tests across ingress/persistence/replay. (done 2026-02-13, commit e8c99dd6ffd4ee0e463cc1c3ac823811397e42db, tests: `cargo test --test overload_response_mapping -- --test-threads=1 && cargo test --test ingress_routing -- --test-threads=1 && cargo test --test replay_chunk_streaming -- --test-threads=1 && cargo test --test persistence_write_actor -- --test-threads=1` pass)
 - [x] Ticket: Add transport buffer pool — Deliverable: fixed-page lease API in read/write loops — Verify: fresh allocations/frame p99 is no worse than `+10%` versus pre-pool baseline. (done 2026-02-13, commit c25df6b9fdcea3865fcf781c06dd35654ce68286, tests: `cargo test --test quic_adapter_integration --test ws_adapter_integration --test transport_buffer_pool_doc --test transport_adapter_conformance_compile -- --test-threads=1` pass)
-- [ ] Ticket: Implement `rkyv` metadata schema — Deliverable: archived data-plane header encode/decode with versioning — Verify: compatibility + invalid payload rejection tests.
+- [x] Ticket: Implement `rkyv` metadata schema — Deliverable: archived data-plane header encode/decode with versioning — Verify: compatibility + invalid payload rejection tests. (done 2026-02-13, commit c490097d014e6d685a174e559185397a99d69b40, tests: `cargo test --test rkyv_metadata_schema --test data_plane_metadata_schema_doc -- --test-threads=1 && cargo test --test transport_adapter_conformance_compile -- --test-threads=1` pass)
 - [ ] Ticket: Enforce spawn instrumentation helper — Deliverable: shared runtime wrapper for task spans — Verify: trace tests assert `task_name` and `parent_id`.
 
 ### Testing & Quality
