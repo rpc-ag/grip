@@ -34,3 +34,4 @@
 | 2026-02-13 | Phase 01 | Define ID newtypes and validation constructors | fb6618319efeb31f5e058a37c61f4cccc3261d2d | `cargo test domain::id::tests` (pass) |
 | 2026-02-13 | Phase 01 | Implement connection FSM transition API | 21476b7f0f478d55fe5be4f67f8a52d2f3de7e16 | `cargo test domain::connection_fsm::tests` (pass) |
 | 2026-02-13 | Phase 01 | Introduce typed error hierarchy | cc603493eab9fe6b18063fedd67f74e67e163a2d | `cargo test --test error_taxonomy` (pass) |
+| 2026-02-13 | Phase 01 | Implement actor skeleton graph | 4f946459c9b93788d955a4b13258fa6a578f1abf | `cargo test --test actor_skeleton_graph` (pass) |
