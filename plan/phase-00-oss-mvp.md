@@ -91,7 +91,7 @@
 - [x] Add self-host deployment guide. (done 2026-02-13, commit 56c3e08ed1fb28a85c99e7303571248bae930dba, tests: `cargo test` pass)
 - [x] Add troubleshooting matrix (DNS/TLS/auth/connectivity). (done 2026-02-13, commit b6927ea65f7c361976e2a9bd097960eca3f61767, tests: `cargo test --test troubleshooting_matrix_doc` pass)
 - [x] Document feature profiles and intended runtime behavior per profile. (done 2026-02-13, commit 8408c5a0aee940e2bb101534ef0a2e6a3c2b23fb, tests: `cargo test --test feature_profiles_doc` pass)
-- [ ] Publish ADR authoring guide and update policy.
+- [x] Publish ADR authoring guide and update policy. (done 2026-02-13, commit 2b0f0a195ea1522d451b61db128c9b24ec1d44fa, tests: `cargo test --test adr_authoring_guide --test adr_structure` pass)
 
 ## Dependencies
 - **Internal dependencies**
