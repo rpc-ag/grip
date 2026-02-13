@@ -27,7 +27,7 @@
 - Data-plane metadata decode path validates archived payloads before access and rejects invalid versions deterministically.
 
 ### Definition of Done
-- [ ] QUIC and WS adapters implement a shared `TransportAdapter` contract and pass conformance tests.
+- [x] QUIC and WS adapters implement a shared `TransportAdapter` contract and pass conformance tests.
 - [ ] Handshake/auth, read/write, and close semantics are consistent across adapters.
 - [ ] Persistence actor uses explicit queue capacity and deterministic overflow policy.
 - [ ] Replay streaming is chunked/windowed with explicit cancellation and timeout behavior.
@@ -106,7 +106,7 @@
 - [x] Ticket: Enforce spawn instrumentation helper — Deliverable: shared runtime wrapper for task spans — Verify: trace tests assert `task_name` and `parent_id`. (done 2026-02-13, commit ca9c28c6a23d0a521718e1d55895d4e3ecda0a2f, tests: `cargo test --test spawn_instrumentation --test spawn_instrumentation_doc -- --test-threads=1` pass)
 
 ### Testing & Quality
-- [ ] Ticket: Conformance suite for adapter parity — Deliverable: single suite run against QUIC and WS — Verify: identical outcomes for canonical command traces.
+- [x] Ticket: Conformance suite for adapter parity — Deliverable: single suite run against QUIC and WS — Verify: identical outcomes for canonical command traces. (done 2026-02-13, commit 62f8e154d106327608df5891f117343e1c71c959, tests: `cargo test --test transport_adapter_parity_conformance --test transport_adapter_conformance_compile -- --test-threads=1` pass)
 - [ ] Ticket: Packet-loss chaos tests — Deliverable: deterministic loss scenarios (e.g., 1%, 5%, burst) — Verify: no panic and successful reconnect where expected.
 - [ ] Ticket: Reconnect-storm tests — Deliverable: multi-client reconnect harness — Verify: bounded retry rates and stable queue depths.
 - [ ] Ticket: Persistence crash-recovery tests — Deliverable: simulated process interruption tests — Verify: committed data durability and replay consistency.
