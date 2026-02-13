@@ -4,6 +4,7 @@ pub mod domain;
 pub mod endpoint_policy;
 pub mod error;
 pub mod ingress;
+pub mod introspection;
 pub mod metrics;
 pub mod overload;
 pub mod persistence;
