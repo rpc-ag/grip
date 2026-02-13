@@ -90,7 +90,7 @@
 - [x] Add one-minute quickstart. (done 2026-02-13, commit 023e4b2430d73f333ad681cf899b1832e4df516b, tests: `cargo test` pass)
 - [x] Add self-host deployment guide. (done 2026-02-13, commit 56c3e08ed1fb28a85c99e7303571248bae930dba, tests: `cargo test` pass)
 - [x] Add troubleshooting matrix (DNS/TLS/auth/connectivity). (done 2026-02-13, commit b6927ea65f7c361976e2a9bd097960eca3f61767, tests: `cargo test --test troubleshooting_matrix_doc` pass)
-- [ ] Document feature profiles and intended runtime behavior per profile.
+- [x] Document feature profiles and intended runtime behavior per profile. (done 2026-02-13, commit 8408c5a0aee940e2bb101534ef0a2e6a3c2b23fb, tests: `cargo test --test feature_profiles_doc` pass)
 - [ ] Publish ADR authoring guide and update policy.
 
 ## Dependencies
