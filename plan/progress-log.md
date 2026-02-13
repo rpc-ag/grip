@@ -59,3 +59,4 @@
 | 2026-02-13 | Phase 02 | Build WS fallback adapter path | f31fc7ad26edfc07eb3739d173eb0497a985b689 | `cargo test --test ws_adapter_integration -- --test-threads=1 && cargo test --test transport_adapter_conformance_compile -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 02 | Implement reconnect policy machine | d63fbd4c0aab5ed693f2beffa34081104d166dd7 | `cargo test reconnect::tests --lib -- --test-threads=1 && cargo test --test reconnect_storm_smoke -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 02 | Integrate persistence write actor | 2a5715ed6089a21c6b2161c17bb9115a57a7757d | `cargo test --test persistence_write_actor -- --test-threads=1` (pass) |
+| 2026-02-13 | Phase 02 | Implement replay chunk streaming | e4419cdb049014f78cb615b9b877d2696cb5b73c | `cargo test --test replay_chunk_streaming -- --test-threads=1 && cargo test --test persistence_write_actor -- --test-threads=1` (pass) |
