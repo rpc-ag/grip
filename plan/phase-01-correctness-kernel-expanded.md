@@ -225,7 +225,7 @@
 - [x] Ticket: Add task-span metadata checks — Deliverable: trace assertions for `task_name`/`parent_id` — Verify: failing test on missing metadata. (done 2026-02-13, commit 6abfbf7b68728be022832d4cfd4d8f39c40f1d5d, tests: `cargo test --test spawn_instrumentation -- --test-threads=1` pass)
 
 ### DevOps / Delivery
-- [ ] Ticket: Enforce Rust house gates — Deliverable: CI jobs for fmt, clippy `-D warnings`, test — Verify: failing lint blocks merge.
+- [x] Ticket: Enforce Rust house gates — Deliverable: CI jobs for fmt, clippy `-D warnings`, test — Verify: failing lint blocks merge. (done 2026-02-13, commit 81f5e646c52ba8dfc6a4fa44219f7b5c4a902a7b, tests: `cargo test --test rust_house_gates_ci -- --test-threads=1` pass)
 - [ ] Ticket: Capture failing test artifacts — Deliverable: shutdown/overflow trace artifacts attached in CI — Verify: artifact links appear on failed runs.
 - [ ] Ticket: Add profile-specific capacity config — Deliverable: dev/default/high-throughput capacity presets — Verify: config smoke tests load each profile.
 
