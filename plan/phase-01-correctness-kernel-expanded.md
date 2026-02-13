@@ -219,7 +219,7 @@
 ### Testing & Quality
 - [x] Ticket: Add property tests for ID/state invariants — Deliverable: `proptest` suite (if already present) or deterministic table tests — Verify: repeatable CI run with fixed seed. (done 2026-02-13, commit 108d7689b369815e0a4636e9676aae72880748da, tests: `cargo test --test id_state_invariants` pass)
 - [x] Ticket: Add actor overflow tests — Deliverable: harness that fills inboxes to capacity — Verify: no panic, explicit overflow errors, stable memory. (done 2026-02-13, commit 42d0c46802a69fd1502e12dfa51b1514e9d8694d, tests: `cargo test --test actor_overflow -- --test-threads=1` pass)
-- [ ] Ticket: Add shutdown race tests — Deliverable: tests covering in-flight commands during shutdown — Verify: no deadlocks and expected cancellation outcomes.
+- [x] Ticket: Add shutdown race tests — Deliverable: tests covering in-flight commands during shutdown — Verify: no deadlocks and expected cancellation outcomes. (done 2026-02-13, commit 3919a6fc57d0c714b91d6be992bc5074f95ebf1a, tests: `cargo test --test shutdown_coordinator -- --test-threads=1` pass)
 - [ ] Ticket: Add short soak test profile — Deliverable: CI-compatible bounded-memory soak target — Verify: queue depth plateau and no growth trend.
 
 ### DevOps / Delivery
