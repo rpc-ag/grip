@@ -44,3 +44,4 @@ Mailbox profile precedence:
 For transport/persistence queue and backpressure operations, use:
 
 - `docs/persistence-queue-backpressure-table.md`
+- `docs/operator-degraded-mode-runbook.md`
