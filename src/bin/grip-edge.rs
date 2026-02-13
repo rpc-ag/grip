@@ -1,5 +1,6 @@
 use axum::routing::get;
 use grip::control_api::{self, SeedToken};
+use grip::runtime::task::spawn_task;
 
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8787";
 const DEFAULT_SEED_OWNER_ID: &str = "dev-owner";
@@ -17,7 +18,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let listener = tokio::net::TcpListener::bind(&config.listen_addr).await?;
     println!("grip-edge listening on {}", config.listen_addr);
-    axum::serve(listener, app).await?;
+    let server = spawn_task("edge_http_server", async move {
+        axum::serve(listener, app).await
+    });
+    let serve_result = server
+        .await
+        .map_err(|join_error| format!("edge_http_server task failed: {join_error}"))?;
+    serve_result?;
     Ok(())
 }
 
