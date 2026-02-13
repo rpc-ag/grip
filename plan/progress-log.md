@@ -9,3 +9,4 @@
 | 2026-02-13 | Phase 00 | Add dev deployment artifacts (Dockerfile + compose + sample env) | 82eaaf6a8adf9783f06a3cf5ef0b63f1aed77c8c | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Wire CLI parser with `clap` derive and command-specific config validation | 00a4445db283a955356f9c6a48a9af4403464309 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Introduce MVP error taxonomy implementing `miette::Diagnostic` for operator-facing commands | ea49c8deeb9775df22e3ccd95167853c45dae178 | `cargo test` (pass) |
+| 2026-02-13 | Phase 00 | Implement `ratatui` live status dashboard with fallback non-interactive output mode | 8149d6e2f63824d218355291e74c4806c1e0bec3 | `cargo test` (pass) |
