@@ -206,7 +206,7 @@
 ## 5) Work breakdown into tickets
 ### Engineering
 - [x] Ticket: Define ID newtypes and validation constructors — Deliverable: `domain::id` module with `TryFrom` and serde support — Verify: unit tests reject invalid zero/out-of-range values. (done 2026-02-13, commit fb6618319efeb31f5e058a37c61f4cccc3261d2d, tests: `cargo test domain::id::tests` pass)
-- [ ] Ticket: Implement connection FSM transition API — Deliverable: transition function/table and illegal transition errors — Verify: transition matrix tests for all state/event pairs.
+- [x] Ticket: Implement connection FSM transition API — Deliverable: transition function/table and illegal transition errors — Verify: transition matrix tests for all state/event pairs. (done 2026-02-13, commit 21476b7f0f478d55fe5be4f67f8a52d2f3de7e16, tests: `cargo test domain::connection_fsm::tests` pass)
 - [ ] Ticket: Introduce typed error hierarchy — Deliverable: `GripError` + subsystem enums with `source` propagation — Verify: integration test asserts top-level error mapping for representative failures.
 - [ ] Ticket: Implement actor skeleton graph — Deliverable: runnable supervisor that starts/stops four workers — Verify: integration test asserts startup order and graceful termination.
 - [ ] Ticket: Add bounded queue/backpressure policy — Deliverable: queue capacities in config + overflow mappings — Verify: overload tests assert deterministic error code per actor.

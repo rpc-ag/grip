@@ -32,3 +32,4 @@
 | 2026-02-13 | Phase 00 | Quickstart and troubleshooting docs validated by a clean-machine test | 9750bd776079201091c97c837965143fcdbdf2e7 | `cargo test --test clean_machine_docs_validation --test quickstart_doc --test troubleshooting_matrix_doc` (pass) |
 | 2026-02-13 | Phase 00 | Publish ADR authoring guide and update policy | 2b0f0a195ea1522d451b61db128c9b24ec1d44fa | `cargo test --test adr_authoring_guide --test adr_structure` (pass) |
 | 2026-02-13 | Phase 01 | Define ID newtypes and validation constructors | fb6618319efeb31f5e058a37c61f4cccc3261d2d | `cargo test domain::id::tests` (pass) |
+| 2026-02-13 | Phase 01 | Implement connection FSM transition API | 21476b7f0f478d55fe5be4f67f8a52d2f3de7e16 | `cargo test domain::connection_fsm::tests` (pass) |
