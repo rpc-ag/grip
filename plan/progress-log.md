@@ -41,3 +41,4 @@
 | 2026-02-13 | Phase 01 | Implement typestate session transitions | 3f021989d7f674e1799914e8ec17d4d0cf6b2032 | `cargo test --doc session && cargo test domain::session::tests` (pass) |
 | 2026-02-13 | Phase 01 | Add `miette` diagnostics to operator-facing errors | 14d8eabf8d6270a265548fbf16bc0394490d249a | `cargo test --test operator_error_snapshot` (pass) |
 | 2026-02-13 | Phase 01 | Enforce spawn instrumentation wrapper | c10e04e83da5ed4fa2e951d5b6eb935dcf69bee3 | `cargo test --test spawn_instrumentation` (pass) |
+| 2026-02-13 | Phase 01 | Add property tests for ID/state invariants | 108d7689b369815e0a4636e9676aae72880748da | `cargo test --test id_state_invariants` (pass) |

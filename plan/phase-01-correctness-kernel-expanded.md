@@ -217,7 +217,7 @@
 - [x] Ticket: Add `miette` diagnostics to operator-facing errors — Deliverable: code/help enriched error reporting — Verify: snapshot tests on representative failures. (done 2026-02-13, commit 14d8eabf8d6270a265548fbf16bc0394490d249a, tests: `cargo test --test operator_error_snapshot` pass)
 - [x] Ticket: Enforce spawn instrumentation wrapper — Deliverable: shared helper for `task_name` + `parent_id` spans — Verify: tracing integration test fails on missing fields. (done 2026-02-13, commit c10e04e83da5ed4fa2e951d5b6eb935dcf69bee3, tests: `cargo test --test spawn_instrumentation` pass)
 ### Testing & Quality
-- [ ] Ticket: Add property tests for ID/state invariants — Deliverable: `proptest` suite (if already present) or deterministic table tests — Verify: repeatable CI run with fixed seed.
+- [x] Ticket: Add property tests for ID/state invariants — Deliverable: `proptest` suite (if already present) or deterministic table tests — Verify: repeatable CI run with fixed seed. (done 2026-02-13, commit 108d7689b369815e0a4636e9676aae72880748da, tests: `cargo test --test id_state_invariants` pass)
 - [ ] Ticket: Add actor overflow tests — Deliverable: harness that fills inboxes to capacity — Verify: no panic, explicit overflow errors, stable memory.
 - [ ] Ticket: Add shutdown race tests — Deliverable: tests covering in-flight commands during shutdown — Verify: no deadlocks and expected cancellation outcomes.
 - [ ] Ticket: Add short soak test profile — Deliverable: CI-compatible bounded-memory soak target — Verify: queue depth plateau and no growth trend.
