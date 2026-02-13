@@ -1,10 +1,11 @@
 use axum::body::{to_bytes, Body};
 use axum::http::{Method, Request, StatusCode};
 use grip::control_api::{self, SeedToken};
+use grip::endpoint_policy::EndpointAuditAction;
 use serde_json::json;
 use tower::ServiceExt;
 
-fn app() -> axum::Router {
+fn app() -> (axum::Router, control_api::ControlApiState) {
     let state = control_api::ControlApiState::with_seed_tokens([
         SeedToken {
             owner_id: "alice".to_string(),
@@ -15,12 +16,12 @@ fn app() -> axum::Router {
             token: "bob-token".to_string(),
         },
     ]);
-    control_api::router(state)
+    (control_api::router(state.clone()), state)
 }
 
 #[tokio::test]
 async fn create_list_and_delete_tunnel_for_owner() {
-    let app = app();
+    let (app, _state) = app();
 
     let create = app
         .clone()
@@ -91,7 +92,7 @@ async fn create_list_and_delete_tunnel_for_owner() {
 
 #[tokio::test]
 async fn delete_rejects_owner_mismatch_with_stable_error_code() {
-    let app = app();
+    let (app, state) = app();
 
     let create = app
         .clone()
@@ -134,11 +135,20 @@ async fn delete_rejects_owner_mismatch_with_stable_error_code() {
     assert_eq!(delete.status(), StatusCode::FORBIDDEN);
     let error = read_json(delete).await;
     assert_eq!(error["error"]["code"], "CONTROL_OWNER_MISMATCH");
+
+    let audits = state
+        .audit_events()
+        .expect("audit events should be readable");
+    assert_eq!(audits.len(), 1);
+    assert_eq!(audits[0].action, EndpointAuditAction::Delete);
+    assert_eq!(audits[0].actor_owner_id, "bob");
+    assert_eq!(audits[0].resource_owner_id, "alice");
+    assert_eq!(audits[0].reason, "ownership_mismatch");
 }
 
 #[tokio::test]
 async fn token_validation_endpoint_checks_bearer_token() {
-    let app = app();
+    let (app, _state) = app();
 
     let ok = app
         .clone()
@@ -170,6 +180,125 @@ async fn token_validation_endpoint_checks_bearer_token() {
     assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
     let error = read_json(missing).await;
     assert_eq!(error["error"]["code"], "CONTROL_TOKEN_MISSING");
+}
+
+#[tokio::test]
+async fn create_canonicalizes_endpoint_name_to_lowercase() {
+    let (app, _state) = app();
+
+    let create = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::from(
+                    json!({
+                        "name": "My-App",
+                        "protocol": "http",
+                        "destination_port": 8080
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+
+    assert_eq!(create.status(), StatusCode::CREATED);
+    let created = read_json(create).await;
+    assert_eq!(created["tunnel"]["name"], "my-app");
+}
+
+#[tokio::test]
+async fn create_conflict_returns_409_and_audits_ownership_mismatch() {
+    let (app, state) = app();
+
+    let create_alice = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::from(
+                    json!({
+                        "name": "shared-app",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create_alice.status(), StatusCode::CREATED);
+
+    let create_bob = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer bob-token")
+                .body(Body::from(
+                    json!({
+                        "name": "SHARED-APP",
+                        "protocol": "http",
+                        "destination_port": 4000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create_bob.status(), StatusCode::CONFLICT);
+    let error = read_json(create_bob).await;
+    assert_eq!(error["error"]["code"], "CONTROL_ENDPOINT_NAME_CONFLICT");
+
+    let audits = state
+        .audit_events()
+        .expect("audit events should be readable");
+    assert_eq!(audits.len(), 1);
+    assert_eq!(audits[0].action, EndpointAuditAction::Create);
+    assert_eq!(audits[0].actor_owner_id, "bob");
+    assert_eq!(audits[0].resource_owner_id, "alice");
+    assert_eq!(audits[0].endpoint_name, "shared-app");
+    assert_eq!(audits[0].reason, "ownership_mismatch");
+}
+
+#[tokio::test]
+async fn create_rejects_invalid_endpoint_name() {
+    let (app, _state) = app();
+
+    let create = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::from(
+                    json!({
+                        "name": "invalid name",
+                        "protocol": "http",
+                        "destination_port": 8080
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+
+    assert_eq!(create.status(), StatusCode::BAD_REQUEST);
+    let error = read_json(create).await;
+    assert_eq!(error["error"]["code"], "CONTROL_ENDPOINT_NAME_INVALID");
 }
 
 async fn read_json(response: axum::response::Response) -> serde_json::Value {

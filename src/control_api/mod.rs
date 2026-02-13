@@ -1,3 +1,6 @@
+use crate::endpoint_policy::{
+    self, EndpointAuditAction, EndpointAuditEvent, EndpointPolicyError, ExistingEndpoint,
+};
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -35,8 +38,17 @@ impl ControlApiState {
                 next_tunnel_id: 1,
                 tokens: token_records,
                 tunnels: HashMap::new(),
+                audit_events: Vec::new(),
             })),
         }
+    }
+
+    pub fn audit_events(&self) -> Result<Vec<EndpointAuditEvent>, ControlApiError> {
+        let store = self
+            .store
+            .lock()
+            .map_err(|_| ControlApiError::StateUnavailable)?;
+        Ok(store.audit_events.clone())
     }
 }
 
@@ -65,6 +77,7 @@ struct ControlStore {
     next_tunnel_id: u64,
     tokens: Vec<TokenRecord>,
     tunnels: HashMap<String, Tunnel>,
+    audit_events: Vec<EndpointAuditEvent>,
 }
 
 #[derive(Debug)]
@@ -148,6 +161,18 @@ pub enum ControlApiError {
         help("Fix the invalid request field and retry.")
     )]
     InvalidRequest(&'static str),
+    #[error("endpoint name is invalid")]
+    #[diagnostic(
+        code(grip::control_api::endpoint_name_invalid),
+        help("Use lowercase letters, digits, and `-` for endpoint names.")
+    )]
+    EndpointNameInvalid,
+    #[error("endpoint name conflict: `{0}` is already reserved")]
+    #[diagnostic(
+        code(grip::control_api::endpoint_name_conflict),
+        help("Choose a different endpoint name and retry.")
+    )]
+    EndpointNameConflict(String),
     #[error("tunnel was not found")]
     #[diagnostic(
         code(grip::control_api::tunnel_not_found),
@@ -174,6 +199,8 @@ impl ControlApiError {
             Self::TokenMissing => "CONTROL_TOKEN_MISSING",
             Self::TokenInvalid => "CONTROL_TOKEN_INVALID",
             Self::InvalidRequest(_) => "CONTROL_INVALID_REQUEST",
+            Self::EndpointNameInvalid => "CONTROL_ENDPOINT_NAME_INVALID",
+            Self::EndpointNameConflict(_) => "CONTROL_ENDPOINT_NAME_CONFLICT",
             Self::TunnelNotFound => "CONTROL_TUNNEL_NOT_FOUND",
             Self::OwnerMismatch => "CONTROL_OWNER_MISMATCH",
             Self::StateUnavailable => "CONTROL_STATE_UNAVAILABLE",
@@ -185,6 +212,10 @@ impl ControlApiError {
             Self::TokenMissing => "Provide `Authorization: Bearer <token>` in the request.",
             Self::TokenInvalid => "Re-run login and retry with a valid token.",
             Self::InvalidRequest(_) => "Fix the invalid request field and retry.",
+            Self::EndpointNameInvalid => {
+                "Use lowercase letters, digits, and `-` for endpoint names."
+            }
+            Self::EndpointNameConflict(_) => "Choose a different endpoint name and retry.",
             Self::TunnelNotFound => "List tunnels and retry with an existing tunnel id.",
             Self::OwnerMismatch => "Use a token owned by the tunnel owner.",
             Self::StateUnavailable => {
@@ -197,6 +228,8 @@ impl ControlApiError {
         match self {
             Self::TokenMissing | Self::TokenInvalid => StatusCode::UNAUTHORIZED,
             Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+            Self::EndpointNameInvalid => StatusCode::BAD_REQUEST,
+            Self::EndpointNameConflict(_) => StatusCode::CONFLICT,
             Self::TunnelNotFound => StatusCode::NOT_FOUND,
             Self::OwnerMismatch => StatusCode::FORBIDDEN,
             Self::StateUnavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -224,9 +257,6 @@ async fn create_tunnel(
     headers: HeaderMap,
     Json(payload): Json<CreateTunnelRequest>,
 ) -> Result<(StatusCode, Json<CreateTunnelResponse>), ControlApiError> {
-    if payload.name.trim().is_empty() {
-        return Err(ControlApiError::InvalidRequest("name"));
-    }
     if payload.destination_port == 0 {
         return Err(ControlApiError::InvalidRequest("destination_port"));
     }
@@ -237,13 +267,44 @@ async fn create_tunnel(
         .lock()
         .map_err(|_| ControlApiError::StateUnavailable)?;
 
+    let existing_endpoints = store.tunnels.values().map(|tunnel| ExistingEndpoint {
+        canonical_name: &tunnel.name,
+        owner_id: &tunnel.owner_id,
+    });
+
+    let endpoint_name = match endpoint_policy::enforce_create_policy(
+        &payload.name,
+        &owner_id,
+        existing_endpoints,
+    ) {
+        Ok(canonical_name) => canonical_name,
+        Err(EndpointPolicyError::InvalidName) => return Err(ControlApiError::EndpointNameInvalid),
+        Err(EndpointPolicyError::NameConflict {
+            canonical_name,
+            existing_owner_id,
+            ownership_mismatch,
+        }) => {
+            if ownership_mismatch {
+                store
+                    .audit_events
+                    .push(EndpointAuditEvent::ownership_mismatch(
+                        EndpointAuditAction::Create,
+                        owner_id.clone(),
+                        existing_owner_id,
+                        canonical_name.clone(),
+                    ));
+            }
+            return Err(ControlApiError::EndpointNameConflict(canonical_name));
+        }
+    };
+
     let tunnel_id = format!("tnl_{:08}", store.next_tunnel_id);
     store.next_tunnel_id += 1;
 
     let tunnel = Tunnel {
         id: tunnel_id.clone(),
         owner_id,
-        name: payload.name,
+        name: endpoint_name,
         protocol: payload.protocol,
         destination_port: payload.destination_port,
     };
@@ -293,8 +354,23 @@ async fn delete_tunnel(
         .lock()
         .map_err(|_| ControlApiError::StateUnavailable)?;
 
-    match store.tunnels.get(&tunnel_id) {
-        Some(tunnel) if tunnel.owner_id != owner_id => Err(ControlApiError::OwnerMismatch),
+    let existing_owner_and_name = store
+        .tunnels
+        .get(&tunnel_id)
+        .map(|tunnel| (tunnel.owner_id.clone(), tunnel.name.clone()));
+
+    match existing_owner_and_name {
+        Some((existing_owner_id, endpoint_name)) if existing_owner_id != owner_id => {
+            store
+                .audit_events
+                .push(EndpointAuditEvent::ownership_mismatch(
+                    EndpointAuditAction::Delete,
+                    owner_id,
+                    existing_owner_id,
+                    endpoint_name,
+                ));
+            Err(ControlApiError::OwnerMismatch)
+        }
         Some(_) => {
             store.tunnels.remove(&tunnel_id);
             Ok(StatusCode::NO_CONTENT)

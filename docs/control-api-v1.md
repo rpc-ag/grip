@@ -34,6 +34,8 @@ Token matching uses a constant-time comparison against stored token hashes.
   - `201` with created tunnel payload
 - Validation:
   - empty `name` or invalid port returns `400` with `CONTROL_INVALID_REQUEST`
+  - invalid endpoint name returns `400` with `CONTROL_ENDPOINT_NAME_INVALID`
+  - endpoint name collision returns `409` with `CONTROL_ENDPOINT_NAME_CONFLICT`
 
 ### List tunnels
 
