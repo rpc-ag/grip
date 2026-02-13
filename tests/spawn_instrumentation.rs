@@ -170,6 +170,27 @@ async fn tracing_validator_rejects_runtime_task_missing_parent_id() {
     assert!(validation.contains("parent_id"));
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn tracing_validator_rejects_runtime_task_missing_task_name() {
+    let capture = CaptureLayer::default();
+    let records = capture.records();
+    let subscriber = tracing_subscriber::registry().with(capture);
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let broken: tokio::task::JoinHandle<()> =
+        tokio::spawn(async {}.instrument(tracing::info_span!("runtime_task", parent_id = "root")));
+    broken.await.expect("task should finish");
+
+    let records = records
+        .lock()
+        .expect("capture lock should not be poisoned")
+        .clone();
+    let validation = assert_runtime_task_fields(&records).expect_err(
+        "validator should fail when runtime_task spans omit required task_name metadata",
+    );
+    assert!(validation.contains("task_name"));
+}
+
 fn collect_rs_files(root: &Path, out: &mut Vec<PathBuf>) {
     let entries = fs::read_dir(root).expect("directory should be readable");
     for entry in entries {
