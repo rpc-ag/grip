@@ -2,13 +2,84 @@ use crate::transport::adapter::{
     CloseReason, TransportAdapter, TransportAdapterError, TransportAdapterKind, TransportEvent,
     TransportFrame, TransportResultFuture, TransportTarget,
 };
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QuicConnectionState {
+    #[default]
+    Idle,
+    Handshaking,
+    Connected,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuicFlowControlConfig {
+    pub max_bidirectional_streams: u32,
+    pub send_window_bytes: usize,
+    pub recv_window_bytes: usize,
+}
+
+impl Default for QuicFlowControlConfig {
+    fn default() -> Self {
+        Self {
+            max_bidirectional_streams: 32,
+            send_window_bytes: 256 * 1024,
+            recv_window_bytes: 256 * 1024,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct QuicTransportConfig {
+    pub flow_control: QuicFlowControlConfig,
+}
 
 #[derive(Debug, Default)]
 pub struct QuicTransportAdapter {
+    config: QuicTransportConfig,
     connected_authority: Option<String>,
     closed: bool,
+    state: QuicConnectionState,
+    open_streams: BTreeSet<u64>,
     pending_events: VecDeque<TransportEvent>,
+}
+
+impl QuicTransportAdapter {
+    pub fn with_config(config: QuicTransportConfig) -> Result<Self, TransportAdapterError> {
+        if config.flow_control.max_bidirectional_streams == 0 {
+            return Err(TransportAdapterError::InvalidConfig {
+                reason: "max_bidirectional_streams must be >= 1",
+            });
+        }
+        if config.flow_control.send_window_bytes == 0 {
+            return Err(TransportAdapterError::InvalidConfig {
+                reason: "send_window_bytes must be >= 1",
+            });
+        }
+        if config.flow_control.recv_window_bytes == 0 {
+            return Err(TransportAdapterError::InvalidConfig {
+                reason: "recv_window_bytes must be >= 1",
+            });
+        }
+
+        Ok(Self {
+            config,
+            connected_authority: None,
+            closed: false,
+            state: QuicConnectionState::Idle,
+            open_streams: BTreeSet::new(),
+            pending_events: VecDeque::new(),
+        })
+    }
+
+    pub fn config(&self) -> QuicTransportConfig {
+        self.config
+    }
+
+    pub fn state(&self) -> QuicConnectionState {
+        self.state
+    }
 }
 
 impl TransportAdapter for QuicTransportAdapter {
@@ -21,8 +92,10 @@ impl TransportAdapter for QuicTransportAdapter {
             if let Some(current) = &self.connected_authority {
                 return Err(TransportAdapterError::AlreadyConnected(current.clone()));
             }
+            self.state = QuicConnectionState::Handshaking;
             self.closed = false;
             self.connected_authority = Some(target.authority.clone());
+            self.state = QuicConnectionState::Connected;
             self.pending_events.push_back(TransportEvent::Connected {
                 authority: target.authority,
             });
@@ -38,6 +111,14 @@ impl TransportAdapter for QuicTransportAdapter {
             if self.connected_authority.is_none() {
                 return Err(TransportAdapterError::NotConnected);
             }
+            if !self.open_streams.contains(&frame.stream_id)
+                && self.open_streams.len() >= self.config.flow_control.max_bidirectional_streams as usize
+            {
+                return Err(TransportAdapterError::FlowControlExceeded {
+                    max_streams: self.config.flow_control.max_bidirectional_streams,
+                });
+            }
+            self.open_streams.insert(frame.stream_id);
             self.pending_events.push_back(TransportEvent::Frame(frame));
             Ok(())
         })
@@ -61,6 +142,8 @@ impl TransportAdapter for QuicTransportAdapter {
             }
             self.connected_authority = None;
             self.closed = true;
+            self.state = QuicConnectionState::Closed;
+            self.open_streams.clear();
             self.pending_events.push_back(TransportEvent::Closed(reason));
             Ok(())
         })

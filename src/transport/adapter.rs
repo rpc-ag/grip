@@ -72,6 +72,10 @@ pub enum TransportAdapterError {
     Closed,
     #[error("transport adapter has no pending events")]
     NoPendingEvent,
+    #[error("flow-control stream limit exceeded: max_streams={max_streams}")]
+    FlowControlExceeded { max_streams: u32 },
+    #[error("invalid transport configuration: {reason}")]
+    InvalidConfig { reason: &'static str },
 }
 
 pub type TransportResultFuture<'a, T> =
