@@ -7,6 +7,11 @@ use tokio::task::JoinHandle;
 use tokio::time::{timeout, Instant};
 
 pub const DEFAULT_WRITE_QUEUE_CAPACITY: usize = 1024;
+pub const DEFAULT_REPLAY_MAX_ITEMS: usize = 256;
+pub const MAX_REPLAY_MAX_ITEMS: usize = 1024;
+pub const DEFAULT_REPLAY_WINDOW_CAPACITY: usize = 32;
+pub const MAX_REPLAY_WINDOW_CAPACITY: usize = 128;
+pub const DEFAULT_REPLAY_CHUNK_TIMEOUT: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FsyncMode {
@@ -72,12 +77,119 @@ pub struct PersistedRecord {
     pub payload: Vec<u8>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReplayRequest {
+    pub start_commit_index: u64,
+    pub max_items: usize,
+    pub window_capacity: usize,
+    pub chunk_send_timeout: Duration,
+}
+
+impl Default for ReplayRequest {
+    fn default() -> Self {
+        Self {
+            start_commit_index: 1,
+            max_items: DEFAULT_REPLAY_MAX_ITEMS,
+            window_capacity: DEFAULT_REPLAY_WINDOW_CAPACITY,
+            chunk_send_timeout: DEFAULT_REPLAY_CHUNK_TIMEOUT,
+        }
+    }
+}
+
+impl ReplayRequest {
+    fn normalized(self) -> Self {
+        let start_commit_index = self.start_commit_index.max(1);
+        let max_items = self.max_items.clamp(1, MAX_REPLAY_MAX_ITEMS);
+        let window_capacity = self.window_capacity.clamp(1, MAX_REPLAY_WINDOW_CAPACITY);
+        let chunk_send_timeout = self.chunk_send_timeout.max(Duration::from_millis(1));
+
+        Self {
+            start_commit_index,
+            max_items,
+            window_capacity,
+            chunk_send_timeout,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplayChunk {
+    pub commit_index: u64,
+    pub stream_id: u64,
+    pub payload: Vec<u8>,
+}
+
+impl From<&PersistedRecord> for ReplayChunk {
+    fn from(record: &PersistedRecord) -> Self {
+        Self {
+            commit_index: record.commit_index,
+            stream_id: record.stream_id,
+            payload: record.payload.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplayMetrics {
+    pub start_to_first_byte: Option<Duration>,
+    pub emitted_chunks: usize,
+    pub cancelled: bool,
+    pub timed_out: bool,
+}
+
+#[derive(Debug)]
+pub struct ReplayStream {
+    chunk_rx: mpsc::Receiver<ReplayChunk>,
+    metrics_rx: Option<oneshot::Receiver<ReplayMetrics>>,
+    request: ReplayRequest,
+}
+
+impl ReplayStream {
+    fn new(
+        chunk_rx: mpsc::Receiver<ReplayChunk>,
+        metrics_rx: oneshot::Receiver<ReplayMetrics>,
+        request: ReplayRequest,
+    ) -> Self {
+        Self {
+            chunk_rx,
+            metrics_rx: Some(metrics_rx),
+            request,
+        }
+    }
+
+    pub fn max_items(&self) -> usize {
+        self.request.max_items
+    }
+
+    pub fn window_capacity(&self) -> usize {
+        self.request.window_capacity
+    }
+
+    pub fn cancel(&mut self) {
+        self.chunk_rx.close();
+    }
+
+    pub async fn recv(&mut self) -> Option<ReplayChunk> {
+        self.chunk_rx.recv().await
+    }
+
+    pub async fn await_metrics(&mut self) -> Result<ReplayMetrics, PersistenceError> {
+        let receiver = self
+            .metrics_rx
+            .take()
+            .ok_or(PersistenceError::ReplayMetricsConsumed)?;
+        receiver.await.map_err(|_| PersistenceError::ActorStopped)
+    }
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum PersistenceError {
     #[error("persistence write queue overflow at capacity {capacity}")]
     QueueOverflow { capacity: usize },
     #[error("persistence write actor has stopped")]
     ActorStopped,
+    #[error("replay metrics already consumed")]
+    ReplayMetricsConsumed,
     #[error("invalid persistence write actor config: {reason}")]
     InvalidConfig { reason: &'static str },
 }
@@ -92,6 +204,11 @@ enum WriteCommand {
     },
     Snapshot {
         response: oneshot::Sender<Vec<PersistedRecord>>,
+    },
+    StartReplay {
+        request: ReplayRequest,
+        chunk_tx: mpsc::Sender<ReplayChunk>,
+        metrics_tx: oneshot::Sender<ReplayMetrics>,
     },
     Shutdown {
         response: oneshot::Sender<()>,
@@ -172,6 +289,13 @@ impl PersistenceWriteActor {
                 WriteCommand::Snapshot { response } => {
                     let _ = response.send(self.records.clone());
                 }
+                WriteCommand::StartReplay {
+                    request,
+                    chunk_tx,
+                    metrics_tx,
+                } => {
+                    self.spawn_replay_stream(request, chunk_tx, metrics_tx);
+                }
                 WriteCommand::Shutdown { response } => {
                     let _ = response.send(());
                     should_stop = true;
@@ -206,6 +330,57 @@ impl PersistenceWriteActor {
             self.records.push(record);
             let _ = response.send(Ok(receipt));
         }
+    }
+
+    fn spawn_replay_stream(
+        &self,
+        request: ReplayRequest,
+        chunk_tx: mpsc::Sender<ReplayChunk>,
+        metrics_tx: oneshot::Sender<ReplayMetrics>,
+    ) {
+        let request = request.normalized();
+        let replay_chunks = self
+            .records
+            .iter()
+            .filter(|record| record.commit_index >= request.start_commit_index)
+            .take(request.max_items)
+            .map(ReplayChunk::from)
+            .collect::<Vec<_>>();
+
+        spawn_task("persistence_replay_stream", async move {
+            let stream_start = Instant::now();
+            let mut start_to_first_byte = None;
+            let mut emitted_chunks = 0usize;
+            let mut cancelled = false;
+            let mut timed_out = false;
+            let chunk_tx = chunk_tx;
+
+            for chunk in replay_chunks {
+                match timeout(request.chunk_send_timeout, chunk_tx.send(chunk)).await {
+                    Ok(Ok(())) => {
+                        emitted_chunks += 1;
+                        if start_to_first_byte.is_none() {
+                            start_to_first_byte = Some(stream_start.elapsed());
+                        }
+                    }
+                    Ok(Err(_)) => {
+                        cancelled = true;
+                        break;
+                    }
+                    Err(_) => {
+                        timed_out = true;
+                        break;
+                    }
+                }
+            }
+
+            let _ = metrics_tx.send(ReplayMetrics {
+                start_to_first_byte,
+                emitted_chunks,
+                cancelled,
+                timed_out,
+            });
+        });
     }
 }
 
@@ -283,6 +458,26 @@ impl PersistenceWriteHandle {
         response_rx
             .await
             .map_err(|_| PersistenceError::ActorStopped)
+    }
+
+    pub async fn start_replay_stream(
+        &self,
+        request: ReplayRequest,
+    ) -> Result<ReplayStream, PersistenceError> {
+        let request = request.normalized();
+        let (chunk_tx, chunk_rx) = mpsc::channel(request.window_capacity);
+        let (metrics_tx, metrics_rx) = oneshot::channel();
+
+        self.command_tx
+            .send(WriteCommand::StartReplay {
+                request,
+                chunk_tx,
+                metrics_tx,
+            })
+            .await
+            .map_err(|_| PersistenceError::ActorStopped)?;
+
+        Ok(ReplayStream::new(chunk_rx, metrics_rx, request))
     }
 
     pub async fn shutdown(self) -> Result<(), PersistenceError> {
