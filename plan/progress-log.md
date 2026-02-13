@@ -48,3 +48,4 @@
 | 2026-02-13 | Phase 01 | Add typestate API tests | 1cf311da342932c39f613cc2425ccd92a8e6ada6 | `cargo test --test typestate_api -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 01 | Add task-span metadata checks | 6abfbf7b68728be022832d4cfd4d8f39c40f1d5d | `cargo test --test spawn_instrumentation -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 01 | Enforce Rust house gates | 81f5e646c52ba8dfc6a4fa44219f7b5c4a902a7b | `cargo test --test rust_house_gates_ci -- --test-threads=1` (pass) |
+| 2026-02-13 | Phase 01 | Capture failing test artifacts | 2d72a9ea967b8c63d7cb0f189aa0460d98267334 | `cargo test --test rust_house_gates_ci -- --test-threads=1` (pass) |

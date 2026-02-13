@@ -226,7 +226,7 @@
 
 ### DevOps / Delivery
 - [x] Ticket: Enforce Rust house gates — Deliverable: CI jobs for fmt, clippy `-D warnings`, test — Verify: failing lint blocks merge. (done 2026-02-13, commit 81f5e646c52ba8dfc6a4fa44219f7b5c4a902a7b, tests: `cargo test --test rust_house_gates_ci -- --test-threads=1` pass)
-- [ ] Ticket: Capture failing test artifacts — Deliverable: shutdown/overflow trace artifacts attached in CI — Verify: artifact links appear on failed runs.
+- [x] Ticket: Capture failing test artifacts — Deliverable: shutdown/overflow trace artifacts attached in CI — Verify: artifact links appear on failed runs. (done 2026-02-13, commit 2d72a9ea967b8c63d7cb0f189aa0460d98267334, tests: `cargo test --test rust_house_gates_ci -- --test-threads=1` pass)
 - [ ] Ticket: Add profile-specific capacity config — Deliverable: dev/default/high-throughput capacity presets — Verify: config smoke tests load each profile.
 
 ### Docs / Developer Experience
