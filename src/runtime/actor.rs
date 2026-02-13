@@ -46,10 +46,25 @@ impl Display for WorkerKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActorRuntimeEvent {
     WorkerStarted(WorkerKind),
     WorkerStopped(WorkerKind),
+    ShutdownSummary(ShutdownSummary),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShutdownMode {
+    Graceful,
+    ForcedTimeout,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShutdownSummary {
+    pub mode: ShutdownMode,
+    pub requested_workers: usize,
+    pub stopped_workers: usize,
+    pub timed_out_workers: Vec<WorkerKind>,
 }
 
 /// Runtime lifecycle contract for control-plane actors.

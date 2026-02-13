@@ -94,6 +94,13 @@ pub enum RuntimeError {
     OperatorFailure { message: String },
     #[error("control-plane mailbox for actor `{actor}` is full at capacity {capacity}")]
     MailboxOverflow { actor: WorkerKind, capacity: usize },
+    #[error(
+        "shutdown drain exceeded deadline ({deadline_ms}ms); timed out workers: {timed_out_workers:?}"
+    )]
+    ShutdownTimeout {
+        deadline_ms: u64,
+        timed_out_workers: Vec<WorkerKind>,
+    },
 }
 
 #[derive(Debug, Error)]
@@ -131,6 +138,7 @@ impl Diagnostic for RuntimeError {
         match self {
             Self::OperatorFailure { .. } => Some(Box::new("grip::runtime::operator_failure")),
             Self::MailboxOverflow { actor, .. } => Some(Box::new(actor.overload_error_code())),
+            Self::ShutdownTimeout { .. } => Some(Box::new("grip::runtime::shutdown_timeout")),
         }
     }
 
@@ -141,6 +149,9 @@ impl Diagnostic for RuntimeError {
             )),
             Self::MailboxOverflow { .. } => Some(Box::new(
                 "Reduce control-plane command rate or use a larger mailbox capacity profile.",
+            )),
+            Self::ShutdownTimeout { .. } => Some(Box::new(
+                "Check blocked workers, then increase shutdown grace period or reduce in-flight work.",
             )),
         }
     }

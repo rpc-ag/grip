@@ -1,9 +1,10 @@
 use crate::error::RuntimeError;
 use crate::runtime::actor::Actor;
-pub use crate::runtime::actor::{ActorRuntimeEvent, WorkerKind};
+pub use crate::runtime::actor::{ActorRuntimeEvent, ShutdownMode, ShutdownSummary, WorkerKind};
 use crate::runtime::task::spawn_task;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
+use tokio::time::{timeout, Duration};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MailboxCapacityProfile {
@@ -60,28 +61,76 @@ impl Default for ActorMailboxCapacities {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct ActorGraphOptions {
+    pub shutdown_grace_period: Duration,
+    pub ignore_shutdown_workers: Vec<WorkerKind>,
+}
+
+impl ActorGraphOptions {
+    fn ignores_shutdown(&self, worker: WorkerKind) -> bool {
+        self.ignore_shutdown_workers.contains(&worker)
+    }
+}
+
+impl Default for ActorGraphOptions {
+    fn default() -> Self {
+        Self {
+            shutdown_grace_period: Duration::from_secs(5),
+            ignore_shutdown_workers: Vec::new(),
+        }
+    }
+}
+
 pub struct ActorGraphSupervisor {
     workers: Vec<WorkerHandle>,
+    event_tx: mpsc::UnboundedSender<ActorRuntimeEvent>,
+    shutdown_coordinator: ShutdownCoordinator,
 }
 
 impl ActorGraphSupervisor {
     pub async fn start(
         event_tx: mpsc::UnboundedSender<ActorRuntimeEvent>,
     ) -> Result<Self, RuntimeError> {
-        Self::start_with_capacities(event_tx, ActorMailboxCapacities::default()).await
+        Self::start_with_options(
+            event_tx,
+            ActorMailboxCapacities::default(),
+            ActorGraphOptions::default(),
+        )
+        .await
     }
 
     pub async fn start_with_capacities(
         event_tx: mpsc::UnboundedSender<ActorRuntimeEvent>,
         capacities: ActorMailboxCapacities,
     ) -> Result<Self, RuntimeError> {
+        Self::start_with_options(event_tx, capacities, ActorGraphOptions::default()).await
+    }
+
+    pub async fn start_with_options(
+        event_tx: mpsc::UnboundedSender<ActorRuntimeEvent>,
+        capacities: ActorMailboxCapacities,
+        options: ActorGraphOptions,
+    ) -> Result<Self, RuntimeError> {
         let mut workers = Vec::with_capacity(WorkerKind::STARTUP_ORDER.len());
         for kind in WorkerKind::STARTUP_ORDER {
             workers.push(
-                spawn_worker_for_kind(kind, capacities.for_worker(kind), event_tx.clone()).await?,
+                spawn_worker_for_kind(
+                    kind,
+                    capacities.for_worker(kind),
+                    options.ignores_shutdown(kind),
+                    event_tx.clone(),
+                )
+                .await?,
             );
         }
-        Ok(Self { workers })
+        Ok(Self {
+            workers,
+            event_tx,
+            shutdown_coordinator: ShutdownCoordinator {
+                grace_period: options.shutdown_grace_period,
+            },
+        })
     }
 
     pub fn try_send_control(&self, worker_kind: WorkerKind) -> Result<(), RuntimeError> {
@@ -114,10 +163,57 @@ impl ActorGraphSupervisor {
     }
 
     pub async fn shutdown(self) -> Result<(), RuntimeError> {
-        for mut worker in self.workers {
+        self.shutdown_coordinator
+            .shutdown(self.workers, &self.event_tx)
+            .await
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ShutdownCoordinator {
+    grace_period: Duration,
+}
+
+impl ShutdownCoordinator {
+    async fn wait_for_workers_to_finish(workers: &[WorkerHandle]) {
+        loop {
+            if workers.iter().all(|worker| worker.join.is_finished()) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+
+    async fn shutdown(
+        self,
+        mut workers: Vec<WorkerHandle>,
+        event_tx: &mpsc::UnboundedSender<ActorRuntimeEvent>,
+    ) -> Result<(), RuntimeError> {
+        let requested_workers = workers.len();
+
+        // Cancellation fanout: all workers receive shutdown concurrently before draining.
+        for worker in &mut workers {
             if let Some(shutdown) = worker.shutdown.take() {
                 // Sending may fail if worker already exited, which is benign for shutdown.
                 let _ = shutdown.send(());
+            }
+        }
+
+        // Deadline-bounded drain across all workers with a shared grace-period budget.
+        let _ = timeout(
+            self.grace_period,
+            Self::wait_for_workers_to_finish(&workers),
+        )
+        .await;
+        let mut stopped_workers = 0usize;
+        let mut timed_out_workers = Vec::new();
+
+        for worker in workers {
+            if !worker.join.is_finished() {
+                worker.join.abort();
+                let _ = worker.join.await;
+                timed_out_workers.push(worker.kind);
+                continue;
             }
 
             worker
@@ -135,9 +231,31 @@ impl ActorGraphSupervisor {
                         worker.kind.task_name()
                     ),
                 })?;
+            stopped_workers += 1;
         }
 
-        Ok(())
+        let mode = if timed_out_workers.is_empty() {
+            ShutdownMode::Graceful
+        } else {
+            ShutdownMode::ForcedTimeout
+        };
+        let summary = ShutdownSummary {
+            mode,
+            requested_workers,
+            stopped_workers,
+            timed_out_workers: timed_out_workers.clone(),
+        };
+        let _ = event_tx.send(ActorRuntimeEvent::ShutdownSummary(summary));
+
+        if timed_out_workers.is_empty() {
+            Ok(())
+        } else {
+            let deadline_ms = u64::try_from(self.grace_period.as_millis()).unwrap_or(u64::MAX);
+            Err(RuntimeError::ShutdownTimeout {
+                deadline_ms,
+                timed_out_workers,
+            })
+        }
     }
 }
 
@@ -157,16 +275,27 @@ enum WorkerControlMessage {
 async fn spawn_worker_for_kind(
     kind: WorkerKind,
     capacity: usize,
+    ignore_shutdown: bool,
     event_tx: mpsc::UnboundedSender<ActorRuntimeEvent>,
 ) -> Result<WorkerHandle, RuntimeError> {
     match kind {
-        WorkerKind::ConnSupervisor => spawn_worker(ConnSupervisorActor, capacity, event_tx).await,
-        WorkerKind::StreamRegistry => spawn_worker(StreamRegistryActor, capacity, event_tx).await,
+        WorkerKind::ConnSupervisor => {
+            spawn_worker(ConnSupervisorActor, capacity, ignore_shutdown, event_tx).await
+        }
+        WorkerKind::StreamRegistry => {
+            spawn_worker(StreamRegistryActor, capacity, ignore_shutdown, event_tx).await
+        }
         WorkerKind::PersistenceWorker => {
-            spawn_worker(PersistenceWorkerActor, capacity, event_tx).await
+            spawn_worker(PersistenceWorkerActor, capacity, ignore_shutdown, event_tx).await
         }
         WorkerKind::IntrospectionWorker => {
-            spawn_worker(IntrospectionWorkerActor, capacity, event_tx).await
+            spawn_worker(
+                IntrospectionWorkerActor,
+                capacity,
+                ignore_shutdown,
+                event_tx,
+            )
+            .await
         }
     }
 }
@@ -174,6 +303,7 @@ async fn spawn_worker_for_kind(
 async fn spawn_worker<A: Actor>(
     actor: A,
     capacity: usize,
+    ignore_shutdown: bool,
     event_tx: mpsc::UnboundedSender<ActorRuntimeEvent>,
 ) -> Result<WorkerHandle, RuntimeError> {
     let kind = actor.kind();
@@ -185,7 +315,23 @@ async fn spawn_worker<A: Actor>(
     let join = spawn_task(task_name, async move {
         // Keep the receiver alive so backpressure can be enforced deterministically.
         let _control_rx = control_rx;
-        actor.run(shutdown_rx, event_tx, started_tx).await
+        if ignore_shutdown {
+            let mut actor = actor;
+            match actor.on_start(&event_tx) {
+                Ok(()) => {
+                    let _ = started_tx.send(Ok(()));
+                }
+                Err(source) => {
+                    let _ = started_tx.send(Err(RuntimeError::OperatorFailure {
+                        message: format!("actor `{task_name}` failed during startup: {source}"),
+                    }));
+                    return Err(source);
+                }
+            }
+            std::future::pending::<Result<(), RuntimeError>>().await
+        } else {
+            actor.run(shutdown_rx, event_tx, started_tx).await
+        }
     });
 
     let startup_result = started_rx
