@@ -231,7 +231,7 @@
 
 - [x] Ticket: Add async-debug profile tooling — Deliverable: `console-subscriber` wiring and runbook — Verify: engineers can inspect actor runtime with `tokio-console`. (done 2026-02-13, commit c15abb7a2a37c77657eb8afccc034c97558fb4a7, tests: `cargo test --test async_debug_profile_tooling -- --test-threads=1 && cargo test --test feature_profiles_doc -- --test-threads=1 && cargo check --bin grip-edge && cargo test runtime::async_debug::tests -- --test-threads=1` pass)
 ### Docs / Developer Experience
-- [ ] Ticket: Author actor ownership ADR — Deliverable: architecture doc with ownership and lock rules — Verify: reviewed and linked from phase index.
+- [x] Ticket: Author actor ownership ADR — Deliverable: architecture doc with ownership and lock rules — Verify: reviewed and linked from phase index. (done 2026-02-13, commit 269d2af02baa14d83d479c9d0ab9dba81e898832, tests: `cargo test --test actor_ownership_adr -- --test-threads=1 && cargo test --test adr_structure -- --test-threads=1 && cargo test --test adr_authoring_guide -- --test-threads=1` pass)
 - [ ] Ticket: Publish queue capacity table — Deliverable: per-actor capacity + overflow behavior matrix — Verify: operator runbook includes table.
 - [ ] Ticket: Document shutdown runbook — Deliverable: step-by-step operator actions for graceful/forced stop — Verify: dry-run performed in staging.
 
