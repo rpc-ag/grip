@@ -1,3 +1,7 @@
+use grip::persistence::{
+    CommitPolicy, CommitRequest, PersistenceWriteHandle, ReplayRequest,
+    DEFAULT_WRITE_QUEUE_CAPACITY,
+};
 use grip::runtime::task::spawn_task;
 use std::fmt::Debug;
 use std::fs;
@@ -225,5 +229,85 @@ fn runtime_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
     assert!(
         offenders.is_empty(),
         "direct tokio::spawn usage is disallowed in runtime modules: {offenders:?}"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn persistence_tasks_emit_task_name_and_parent_id_fields() {
+    let capture = CaptureLayer::default();
+    let records = capture.records();
+    let subscriber = tracing_subscriber::registry().with(capture);
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let handle =
+        PersistenceWriteHandle::start(DEFAULT_WRITE_QUEUE_CAPACITY, CommitPolicy::default())
+            .expect("persistence actor should start");
+    handle
+        .commit(CommitRequest::new(1, b"spawn-metadata".to_vec()))
+        .await
+        .expect("seed commit should succeed");
+
+    let mut stream = handle
+        .start_replay_stream(ReplayRequest::default())
+        .await
+        .expect("replay stream should start");
+    let _chunk = stream.recv().await.expect("replay chunk should be emitted");
+    let _metrics = stream
+        .await_metrics()
+        .await
+        .expect("replay metrics should be available");
+
+    handle
+        .shutdown()
+        .await
+        .expect("shutdown should succeed after replay");
+
+    let records = records
+        .lock()
+        .expect("capture lock should not be poisoned")
+        .clone();
+
+    let write_actor = records
+        .iter()
+        .find(|entry| entry.task_name.as_deref() == Some("persistence_write_actor"))
+        .expect("persistence write actor span should be captured");
+    assert_eq!(write_actor.parent_id.as_deref(), Some("root"));
+
+    let replay_worker = records
+        .iter()
+        .find(|entry| entry.task_name.as_deref() == Some("persistence_replay_stream"))
+        .expect("persistence replay worker span should be captured");
+    assert!(
+        replay_worker
+            .parent_id
+            .as_ref()
+            .is_some_and(|value| !value.trim().is_empty()),
+        "persistence replay worker must emit non-empty parent_id"
+    );
+
+    assert_runtime_task_fields(&records).expect("runtime_task fields should be complete");
+}
+
+#[test]
+fn transport_and_persistence_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
+    let mut rust_files = Vec::new();
+    collect_rs_files(Path::new("src/transport"), &mut rust_files);
+    collect_rs_files(Path::new("src/persistence"), &mut rust_files);
+
+    let offenders: Vec<String> = rust_files
+        .into_iter()
+        .filter_map(|path| {
+            let content = fs::read_to_string(&path).expect("source should be readable");
+            if content.contains("tokio::spawn(") {
+                Some(path.display().to_string())
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    assert!(
+        offenders.is_empty(),
+        "direct tokio::spawn usage is disallowed in transport/persistence modules: {offenders:?}"
     );
 }
