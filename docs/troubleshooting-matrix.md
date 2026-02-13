@@ -8,6 +8,15 @@ This matrix covers the MVP shared wildcard flow and single-node self-host setup.
 - Control API is available at `http://127.0.0.1:8787` in local/self-host examples.
 - Use `grip status` default output first, then `grip status --live` when deeper diagnosis is needed.
 
+## Clean-machine prerequisites
+
+- Clean checkout of this repository; run commands from repository root.
+- Docker with Compose support (for self-host log checks)
+- `curl`
+- `dig` (`dnsutils` or `bind-utils` package)
+- `openssl`
+- Rust toolchain (`cargo`) for CLI status checks
+
 ## Matrix
 
 | Area | Symptom | Verify | Likely cause | Remediation |

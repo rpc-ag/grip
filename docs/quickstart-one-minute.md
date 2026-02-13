@@ -5,8 +5,10 @@ control-plane flow in under a minute.
 
 ## Prerequisites
 
+- Clean checkout of this repository; run commands from repository root.
 - Docker with Compose support
 - `curl`
+- Rust toolchain (`cargo`) for CLI status checks
 
 ## Steps
 
