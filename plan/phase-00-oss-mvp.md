@@ -71,7 +71,7 @@
 - [x] Wire CLI parser with `clap` derive and command-specific config validation. (done 2026-02-13, commit 00a4445db283a955356f9c6a48a9af4403464309, tests: `cargo test` pass)
 - [x] Introduce MVP error taxonomy implementing `miette::Diagnostic` for operator-facing commands. (done 2026-02-13, commit ea49c8deeb9775df22e3ccd95167853c45dae178, tests: `cargo test` pass)
 - [x] Implement `ratatui` live status dashboard with fallback non-interactive output mode. (done 2026-02-13, commit 8149d6e2f63824d218355291e74c4806c1e0bec3, tests: `cargo test` pass)
-- [ ] Add span instrumentation wrapper for all `tokio::spawn` callsites with `task_name` and `parent_id`.
+- [x] Add span instrumentation wrapper for all `tokio::spawn` callsites with `task_name` and `parent_id`. (done 2026-02-13, commit 3b2ba958e1b6e1ed8a23a4a27c111256546dad5d, tests: `cargo test` pass)
 - [ ] Create `docs/adr/` structure and initial ADR index for core architecture choices.
 - [ ] Add root `RED_LINES.md` and CI/PR checklist hook for red-line enforcement.
 - [ ] Add feature profile wiring (`production`, `debug`, `chaos`, `introspection`) with validation.
