@@ -31,7 +31,7 @@
 - [ ] Handshake/auth, read/write, and close semantics are consistent across adapters.
 - [ ] Persistence actor uses explicit queue capacity and deterministic overflow policy.
 - [ ] Replay streaming is chunked/windowed with explicit cancellation and timeout behavior.
-- [ ] CI includes chaos/fault test jobs for transport loss and reconnect storms.
+- [x] CI includes chaos/fault test jobs for transport loss and reconnect storms.
 - [ ] Transport adapter loops use pooled buffer leases (no per-iteration fresh allocation in hot loop).
 - [x] `rkyv` + `bytecheck` is implemented for data-plane metadata schema with version gates.
 - [x] Spawn instrumentation contract (`task_name`, `parent_id`) is verified for transport/persistence tasks.
@@ -117,7 +117,7 @@
 ### DevOps / Delivery
 - [x] Ticket: Add transport profile configs — Deliverable: dev/default/high-throughput settings — Verify: profile smoke tests and docs updates. (done 2026-02-13, commit d996dc6ccacd5cef7ef03c136598ffa238c3c3b8, tests: `cargo test --test transport_profile_config --test transport_profile_config_doc --test quic_adapter_integration --test ws_adapter_integration --test transport_buffer_pool_doc --test transport_adapter_conformance_compile -- --test-threads=1` pass)
 - [x] Ticket: Wire transport/persistence metrics exporters — Deliverable: runtime metrics endpoint/dashboard feed — Verify: metrics visible in staging. (done 2026-02-13, commit f8317fed8cdb5ff104c383c9c327deb2ab0f7769, tests: `cargo test --test transport_persistence_metrics_exporter --test transport_persistence_metrics_exporter_doc --test persistence_write_actor --test replay_chunk_streaming --test quic_adapter_integration --test ws_adapter_integration --test transport_adapter_conformance_compile -- --test-threads=1` pass)
-- [ ] Ticket: Add nightly chaos jobs — Deliverable: CI/nightly jobs for loss and reconnect churn — Verify: artifact retention with failure traces.
+- [x] Ticket: Add nightly chaos jobs — Deliverable: CI/nightly jobs for loss and reconnect churn — Verify: artifact retention with failure traces. (done 2026-02-13, commit 6ed052e8b1fb6841ba617e7d0361c46c7f3d19ef, tests: `cargo test --test phase02_chaos_jobs_ci --test phase02_chaos_jobs_doc --test packet_loss_chaos --test reconnect_storm_multi_client -- --test-threads=1` pass)
 - [ ] Ticket: Add async-debug profile wiring — Deliverable: `console-subscriber` integration and runbook — Verify: Phase 02 engineers can inspect runtime behavior with `tokio-console`.
 
 ### Docs / Developer Experience
