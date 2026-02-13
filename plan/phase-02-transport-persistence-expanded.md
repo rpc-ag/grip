@@ -121,7 +121,7 @@
 - [x] Ticket: Add async-debug profile wiring — Deliverable: `console-subscriber` integration and runbook — Verify: Phase 02 engineers can inspect runtime behavior with `tokio-console`. (done 2026-02-13, commit 337b7d3080b6dd0220dc0a35c9cf7099e6d4109e, tests: `cargo test --test phase02_async_debug_profile_tooling --test async_debug_profile_tooling -- --test-threads=1 && cargo check --bin phase02-async-debug-smoke --bin grip-edge` pass)
 
 ### Docs / Developer Experience
-- [ ] Ticket: Write parity contract document — Deliverable: invariants and expected adapter behavior — Verify: referenced by conformance tests.
+- [x] Ticket: Write parity contract document — Deliverable: invariants and expected adapter behavior — Verify: referenced by conformance tests. (done 2026-02-13, commit 722d424a110c073aa3f9de38e8f0e965812336ec, tests: `cargo test --test transport_adapter_parity_conformance --test transport_adapter_conformance_compile -- --test-threads=1` pass)
 - [ ] Ticket: Publish persistence queue/backpressure table — Deliverable: capacity and overflow policy matrix — Verify: linked from runbook.
 - [ ] Ticket: Operator degraded-mode runbook — Deliverable: WS fallback and EMFILE handling guidance — Verify: staged incident drill completed.
 
