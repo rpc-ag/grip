@@ -8,6 +8,7 @@ This directory captures durable architecture choices and the rationale behind th
 - If a decision changes, add a superseding ADR and link both.
 - Keep ADRs implementation-neutral where possible and link concrete tickets in phase plans.
 - Start new records from the template: [0000 ADR Template](./0000-adr-template.md).
+- Follow the authoring and update policy: [ADR Authoring Guide and Update Policy](./authoring-guide.md).
 
 ## ADR status values
 - `accepted`
