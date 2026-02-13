@@ -2,6 +2,8 @@ use crate::transport::adapter::TransportFrame;
 use sharded_slab::Slab;
 use std::sync::Mutex;
 
+const MAX_FRESH_ALLOCATION_SAMPLES: usize = 4_096;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TransportBufferPoolConfig {
     pub enabled: bool,
@@ -40,6 +42,8 @@ impl TransportBufferPoolConfig {
 pub struct TransportBufferPoolMetrics {
     pub fresh_allocations_total: u64,
     pub frame_fresh_allocation_samples: Vec<u32>,
+    frame_count_total: u64,
+    next_sample_overwrite_index: usize,
 }
 
 impl TransportBufferPoolMetrics {
@@ -47,9 +51,36 @@ impl TransportBufferPoolMetrics {
         percentile(&self.frame_fresh_allocation_samples, 99)
     }
 
+    pub fn frame_count(&self) -> usize {
+        self.frame_count_total.min(usize::MAX as u64) as usize
+    }
+
+    pub fn pool_hit_ratio(&self) -> f64 {
+        let frames = self.frame_count();
+        if frames == 0 {
+            return 1.0;
+        }
+        let fresh_allocations = self.fresh_allocations_total.min(usize::MAX as u64) as usize;
+        let hits = frames.saturating_sub(fresh_allocations);
+        hits as f64 / frames as f64
+    }
+
     fn record_frame_fresh_allocations(&mut self, fresh_allocations: u32) {
+        self.frame_count_total = self.frame_count_total.saturating_add(1);
         self.fresh_allocations_total += fresh_allocations as u64;
-        self.frame_fresh_allocation_samples.push(fresh_allocations);
+
+        if self.frame_fresh_allocation_samples.len() < MAX_FRESH_ALLOCATION_SAMPLES {
+            self.frame_fresh_allocation_samples.push(fresh_allocations);
+            return;
+        }
+
+        if self.frame_fresh_allocation_samples.is_empty() {
+            return;
+        }
+
+        self.frame_fresh_allocation_samples[self.next_sample_overwrite_index] = fresh_allocations;
+        self.next_sample_overwrite_index =
+            (self.next_sample_overwrite_index + 1) % self.frame_fresh_allocation_samples.len();
     }
 }
 
@@ -58,6 +89,8 @@ impl Default for TransportBufferPoolMetrics {
         Self {
             fresh_allocations_total: 0,
             frame_fresh_allocation_samples: Vec::new(),
+            frame_count_total: 0,
+            next_sample_overwrite_index: 0,
         }
     }
 }
