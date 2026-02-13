@@ -3,6 +3,7 @@ use grip::transport::adapter::{
     TransportTarget,
 };
 use grip::transport::build_transport_adapter;
+use std::fs;
 
 #[derive(Debug, Clone, Copy)]
 enum CanonicalTraceCase {
@@ -136,4 +137,21 @@ async fn conformance_suite_produces_identical_canonical_traces_for_quic_and_ws()
             case.name()
         );
     }
+}
+
+#[test]
+fn conformance_suite_references_transport_parity_contract_document() {
+    let doc = fs::read_to_string("docs/transport-parity-contract.md")
+        .expect("transport parity contract doc should exist");
+
+    assert!(doc.contains("# Transport Adapter Parity Contract (Phase 02)"));
+    assert!(doc.contains("Canonical parity invariants"));
+    assert!(doc.contains("single_frame"));
+    assert!(doc.contains("reused_stream"));
+    assert!(doc.contains("multi_stream"));
+    assert!(doc.contains("TransportAdapterError::NoPendingEvent"));
+    assert!(doc.contains(
+        "conformance_suite_produces_identical_canonical_traces_for_quic_and_ws"
+    ));
+    assert!(doc.contains("conformance_harness_produces_parity_trace_for_quic_and_ws"));
 }
