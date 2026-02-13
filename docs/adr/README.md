@@ -22,3 +22,4 @@ This directory captures durable architecture choices and the rationale behind th
 - [0003 - Data-Plane Serialization via rkyv + bytecheck](./0003-data-plane-rkyv-bytecheck.md)
 - [0004 - Persistence Engine Choice (redb)](./0004-persistence-engine-redb.md)
 - [0005 - Global Resource Budget Derivation Contract](./0005-global-resource-budget-derivation.md)
+- [0006 - Actor Ownership and Locking Rules](./0006-actor-ownership-and-locking-rules.md)
