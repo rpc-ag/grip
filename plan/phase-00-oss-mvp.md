@@ -18,7 +18,7 @@
 ### Definition of Done
 - [x] CLI supports `login`, `http`, `tcp`, `status`, and `logout` commands. (done 2026-02-13, commit 7a5bd078f74db597ee5c3f439a978f6a515a8617, tests: `cargo test --test mvp_cli_command_support` pass)
 - [x] Edge exposes minimal control API for tunnel lifecycle (`create/list/delete`) and token validation.
-- [ ] Endpoint strategy documented: default wildcard domain + custom domain path.
+- [x] Endpoint strategy documented: default wildcard domain + custom domain path. (done 2026-02-13, commit 9a6b881b11d116662e9db6139285fb4bf4f6704f, tests: `cargo test --test endpoint_strategy_doc` pass)
 - [ ] TLS strategy documented and runnable in dev/staging (self-signed or proxy-terminated).
 - [ ] Quickstart and troubleshooting docs validated by a clean-machine test.
 - [x] CLI argument parsing is implemented with `clap` derive and explicit profile selection precedence (`--profile` > `GRIP_PROFILE` > config file > `production`).
