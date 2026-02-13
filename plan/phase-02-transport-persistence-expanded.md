@@ -206,7 +206,7 @@
 
 ## 5) Work breakdown into tickets
 ### Engineering
-- [ ] Ticket: Implement `TransportAdapter` trait and shared event model — Deliverable: trait + adapter wiring — Verify: compiler-level parity and conformance harness compile.
+- [x] Ticket: Implement `TransportAdapter` trait and shared event model — Deliverable: trait + adapter wiring — Verify: compiler-level parity and conformance harness compile. (done 2026-02-13, commit e3b60ef78580bed6ee6c0919b43298e9d9c2fc5f, tests: `cargo test --test transport_adapter_conformance_compile -- --test-threads=1` pass)
 - [ ] Ticket: Build QUIC adapter path — Deliverable: connect/send/recv/close with flow-control configs — Verify: adapter integration tests for handshake and stream lifecycle.
 - [ ] Ticket: Build WS fallback adapter path — Deliverable: same semantic behavior as QUIC — Verify: conformance suite passes for WS.
 - [ ] Ticket: Implement reconnect policy machine — Deliverable: jittered exponential backoff with max attempt cap — Verify: deterministic unit tests for backoff sequence and terminal state.
