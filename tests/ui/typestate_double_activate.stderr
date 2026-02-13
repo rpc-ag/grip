@@ -1,0 +1,8 @@
+error[E0599]: no method named `activate` found for struct `Session<grip::domain::session::Active>` in the current scope
+ --> tests/ui/typestate_double_activate.rs:7:27
+  |
+7 |     let _invalid = active.activate();
+  |                           ^^^^^^^^ method not found in `Session<grip::domain::session::Active>`
+  |
+  = note: the method was found for
+          - `Session<grip::domain::session::Handshaking>`

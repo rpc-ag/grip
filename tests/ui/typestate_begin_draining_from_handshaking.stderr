@@ -1,0 +1,8 @@
+error[E0599]: no method named `begin_draining` found for struct `Session<grip::domain::session::Handshaking>` in the current scope
+ --> tests/ui/typestate_begin_draining_from_handshaking.rs:7:32
+  |
+7 |     let _invalid = handshaking.begin_draining();
+  |                                ^^^^^^^^^^^^^^ method not found in `Session<grip::domain::session::Handshaking>`
+  |
+  = note: the method was found for
+          - `Session<grip::domain::session::Active>`
