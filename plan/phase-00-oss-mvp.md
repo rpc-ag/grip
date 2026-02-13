@@ -22,7 +22,7 @@
 - [ ] TLS strategy documented and runnable in dev/staging (self-signed or proxy-terminated).
 - [ ] Quickstart and troubleshooting docs validated by a clean-machine test.
 - [x] CLI argument parsing is implemented with `clap` derive and explicit profile selection precedence (`--profile` > `GRIP_PROFILE` > config file > `production`).
-- [ ] User-facing runtime errors use `miette::Diagnostic` with remediation guidance.
+- [x] User-facing runtime errors use `miette::Diagnostic` with remediation guidance.
 - [ ] `grip status` includes a live `ratatui` view (requests/sec, recent requests, tunnel p99 latency).
 - [x] Feature profile scaffolding exists (`production`, `debug`, `chaos`, `introspection`) with explicit defaults (`production` default; others opt-in only).
 - [ ] `RED_LINES.md` is published and enforced in PR checklist.
@@ -81,7 +81,7 @@
 - [x] Auth tests for invalid token, revoked token, and expired token behavior. (done 2026-02-13, commit 659335d4cf54ed41b263952dbd20ee9a48802743, tests: `cargo test` pass)
 - [x] Reconnect storm smoke test with bounded retry assertions. (done 2026-02-13, commit dd73f85a8e487456a76d139ed3b490afde26a9f1, tests: `cargo test` pass)
 - [x] API contract tests for lifecycle endpoints. (done 2026-02-13, commit 4e91439600462a086ad09ee1da809de37f093c03, tests: `cargo test` pass)
-- [ ] CLI snapshot tests for `miette` output (error code + help text present).
+- [x] CLI snapshot tests for `miette` output (error code + help text present). (done 2026-02-13, commit 5e91398bb6820834d72251b8b596a8434ccd26b1, tests: `cargo test` pass)
 - [ ] Status UX tests for TUI widget rendering and non-TUI fallback behavior.
 - [ ] Telemetry test ensuring spawned task spans include required metadata fields.
 - [ ] CI check verifies `RED_LINES.md` checklist gate is present for PR review templates/workflow.
