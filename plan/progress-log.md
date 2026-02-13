@@ -38,3 +38,4 @@
 | 2026-02-13 | Phase 01 | Define shared `Actor` trait contract | 6f8a55f3a24c5b71737820c873fb2973f79853a5 | `cargo test --lib core_workers_compile_against_actor_trait` (pass) |
 | 2026-02-13 | Phase 01 | Add bounded queue/backpressure policy | 70d2d81b9de88920f04212430202cad66961e631 | `cargo test --test actor_overflow` (pass) |
 | 2026-02-13 | Phase 01 | Build shutdown coordinator | 75b5f7593370a03f1bb04012d0d0220a31dc5b44 | `cargo test --test shutdown_coordinator` (pass) |
+| 2026-02-13 | Phase 01 | Implement typestate session transitions | 3f021989d7f674e1799914e8ec17d4d0cf6b2032 | `cargo test --doc session && cargo test domain::session::tests` (pass) |

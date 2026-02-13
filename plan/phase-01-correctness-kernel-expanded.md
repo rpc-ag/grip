@@ -212,6 +212,7 @@
 - [x] Ticket: Define shared `Actor` trait contract — Deliverable: one runtime actor lifecycle API — Verify: all core workers compile against the trait. (done 2026-02-13, commit 6f8a55f3a24c5b71737820c873fb2973f79853a5, tests: `cargo test --lib core_workers_compile_against_actor_trait` pass)
 - [x] Ticket: Add bounded queue/backpressure policy — Deliverable: queue capacities in config + overflow mappings — Verify: overload tests assert deterministic error code per actor. (done 2026-02-13, commit 70d2d81b9de88920f04212430202cad66961e631, tests: `cargo test --test actor_overflow` pass)
 - [x] Ticket: Build shutdown coordinator — Deliverable: cancellation fanout + deadline-bounded drain + summary event — Verify: normal and forced timeout integration tests. (done 2026-02-13, commit 75b5f7593370a03f1bb04012d0d0220a31dc5b44, tests: `cargo test --test shutdown_coordinator` pass)
+- [x] Ticket: Implement typestate session transitions — Deliverable: `Session<Handshaking|Active|Draining>` API — Verify: compile-fail/usage tests for invalid transitions. (done 2026-02-13, commit 3f021989d7f674e1799914e8ec17d4d0cf6b2032, tests: `cargo test --doc session && cargo test domain::session::tests` pass)
 
 ### Testing & Quality
 - [ ] Ticket: Add property tests for ID/state invariants — Deliverable: `proptest` suite (if already present) or deterministic table tests — Verify: repeatable CI run with fixed seed.
