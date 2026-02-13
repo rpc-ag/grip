@@ -66,3 +66,4 @@
 | 2026-02-13 | Phase 02 | Enforce spawn instrumentation helper | ca9c28c6a23d0a521718e1d55895d4e3ecda0a2f | `cargo test --test spawn_instrumentation --test spawn_instrumentation_doc -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 02 | Conformance suite for adapter parity | 62f8e154d106327608df5891f117343e1c71c959 | `cargo test --test transport_adapter_parity_conformance --test transport_adapter_conformance_compile -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 02 | Packet-loss chaos tests | facd0dbc209806f1191cdce6672a4d63626ac721 | `cargo test --test packet_loss_chaos --test packet_loss_chaos_doc -- --test-threads=1 && cargo test --test transport_adapter_conformance_compile -- --test-threads=1` (pass) |
+| 2026-02-13 | Phase 02 | Reconnect-storm tests | 1a9a192fc3acc35ac1fd0016d60ab213aac14080 | `cargo test --test reconnect_storm_multi_client --test reconnect_storm_multi_client_doc --test reconnect_storm_smoke -- --test-threads=1` (pass) |
