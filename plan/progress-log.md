@@ -50,3 +50,4 @@
 | 2026-02-13 | Phase 01 | Enforce Rust house gates | 81f5e646c52ba8dfc6a4fa44219f7b5c4a902a7b | `cargo test --test rust_house_gates_ci -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 01 | Capture failing test artifacts | 2d72a9ea967b8c63d7cb0f189aa0460d98267334 | `cargo test --test rust_house_gates_ci -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 01 | Add profile-specific capacity config | 2ded698633ff4718b8396f4d51a0a9228ff8f415 | `cargo test --test mailbox_capacity_profile_config -- --test-threads=1 && cargo test runtime::actor_graph::tests -- --test-threads=1` (pass) |
+| 2026-02-13 | Phase 01 | Add async-debug profile tooling | c15abb7a2a37c77657eb8afccc034c97558fb4a7 | `cargo test --test async_debug_profile_tooling -- --test-threads=1 && cargo test --test feature_profiles_doc -- --test-threads=1 && cargo check --bin grip-edge && cargo test runtime::async_debug::tests -- --test-threads=1` (pass) |
