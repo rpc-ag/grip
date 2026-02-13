@@ -221,6 +221,7 @@
 - [x] Ticket: Add actor overflow tests — Deliverable: harness that fills inboxes to capacity — Verify: no panic, explicit overflow errors, stable memory. (done 2026-02-13, commit 42d0c46802a69fd1502e12dfa51b1514e9d8694d, tests: `cargo test --test actor_overflow -- --test-threads=1` pass)
 - [x] Ticket: Add shutdown race tests — Deliverable: tests covering in-flight commands during shutdown — Verify: no deadlocks and expected cancellation outcomes. (done 2026-02-13, commit 3919a6fc57d0c714b91d6be992bc5074f95ebf1a, tests: `cargo test --test shutdown_coordinator -- --test-threads=1` pass)
 - [x] Ticket: Add short soak test profile — Deliverable: CI-compatible bounded-memory soak target — Verify: queue depth plateau and no growth trend. (done 2026-02-13, commit 8e5d3e990c0cd3b6e02a544d08e4fc09d7a341dd, tests: `cargo test --test bounded_memory_soak -- --test-threads=1 && cargo test runtime::soak::tests -- --test-threads=1` pass)
+- [x] Ticket: Add typestate API tests — Deliverable: compile-time guard coverage for invalid transitions — Verify: negative compile tests or doctest compile-fail checks. (done 2026-02-13, commit 1cf311da342932c39f613cc2425ccd92a8e6ada6, tests: `cargo test --test typestate_api -- --test-threads=1` pass)
 
 ### DevOps / Delivery
 - [ ] Ticket: Enforce Rust house gates — Deliverable: CI jobs for fmt, clippy `-D warnings`, test — Verify: failing lint blocks merge.
