@@ -34,9 +34,5 @@ fn status_help_marks_live_mode_as_opt_in() {
 
 #[test]
 fn clap_usage_errors_exit_with_code_two() {
-    grip_cmd()
-        .arg("http")
-        .assert()
-        .failure()
-        .code(2);
+    grip_cmd().arg("http").assert().failure().code(2);
 }

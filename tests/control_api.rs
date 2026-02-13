@@ -1,0 +1,188 @@
+use axum::body::{to_bytes, Body};
+use axum::http::{Method, Request, StatusCode};
+use grip::control_api::{self, SeedToken};
+use serde_json::json;
+use tower::ServiceExt;
+
+fn app() -> axum::Router {
+    let state = control_api::ControlApiState::with_seed_tokens([
+        SeedToken {
+            owner_id: "alice".to_string(),
+            token: "alice-token".to_string(),
+        },
+        SeedToken {
+            owner_id: "bob".to_string(),
+            token: "bob-token".to_string(),
+        },
+    ]);
+    control_api::router(state)
+}
+
+#[tokio::test]
+async fn create_list_and_delete_tunnel_for_owner() {
+    let app = app();
+
+    let create = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::from(
+                    json!({
+                        "name": "frontend",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create.status(), StatusCode::CREATED);
+    let created = read_json(create).await;
+    assert_eq!(created["api_version"], "v1");
+    assert_eq!(created["tunnel"]["owner_id"], "alice");
+    let tunnel_id = created["tunnel"]["id"]
+        .as_str()
+        .expect("id should be present")
+        .to_string();
+
+    let list = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/tunnels")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(list.status(), StatusCode::OK);
+    let listed = read_json(list).await;
+    let tunnels = listed["tunnels"]
+        .as_array()
+        .expect("tunnels should be an array");
+    assert_eq!(tunnels.len(), 1);
+    assert_eq!(
+        tunnels[0]["id"].as_str().expect("id should be present"),
+        tunnel_id
+    );
+
+    let delete = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri(format!("/v1/tunnels/{}", tunnel_id))
+                .header("authorization", "Bearer alice-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(delete.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn delete_rejects_owner_mismatch_with_stable_error_code() {
+    let app = app();
+
+    let create = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::from(
+                    json!({
+                        "name": "db",
+                        "protocol": "tcp",
+                        "destination_port": 5432
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    let created = read_json(create).await;
+    let tunnel_id = created["tunnel"]["id"]
+        .as_str()
+        .expect("id should be present")
+        .to_string();
+
+    let delete = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri(format!("/v1/tunnels/{}", tunnel_id))
+                .header("authorization", "Bearer bob-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(delete.status(), StatusCode::FORBIDDEN);
+    let error = read_json(delete).await;
+    assert_eq!(error["error"]["code"], "CONTROL_OWNER_MISMATCH");
+}
+
+#[tokio::test]
+async fn token_validation_endpoint_checks_bearer_token() {
+    let app = app();
+
+    let ok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/tokens/validate")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(ok.status(), StatusCode::OK);
+    let valid = read_json(ok).await;
+    assert_eq!(valid["valid"], true);
+    assert_eq!(valid["owner_id"], "alice");
+
+    let missing = app
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/tokens/validate")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
+    let error = read_json(missing).await;
+    assert_eq!(error["error"]["code"], "CONTROL_TOKEN_MISSING");
+}
+
+async fn read_json(response: axum::response::Response) -> serde_json::Value {
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("response body should be readable");
+    serde_json::from_slice(&bytes).unwrap_or_else(|err| {
+        panic!(
+            "failed to decode JSON body for status {}: {} body={}",
+            status,
+            err,
+            String::from_utf8_lossy(&bytes)
+        )
+    })
+}
