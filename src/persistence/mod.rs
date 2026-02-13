@@ -78,6 +78,11 @@ pub struct PersistedRecord {
     pub payload: Vec<u8>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PersistenceRecoverySnapshot {
+    pub records: Vec<PersistedRecord>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReplayRequest {
     pub start_commit_index: u64,
@@ -244,12 +249,23 @@ struct PersistenceWriteActor {
 }
 
 impl PersistenceWriteActor {
-    fn new(policy: CommitPolicy, command_rx: mpsc::Receiver<WriteCommand>) -> Self {
+    fn new(
+        policy: CommitPolicy,
+        command_rx: mpsc::Receiver<WriteCommand>,
+        records: Vec<PersistedRecord>,
+    ) -> Self {
+        let next_commit_index = records
+            .iter()
+            .map(|record| record.commit_index)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
+            .max(1);
         Self {
             policy,
             command_rx,
-            records: Vec::new(),
-            next_commit_index: 1,
+            records,
+            next_commit_index,
         }
     }
 
@@ -414,6 +430,18 @@ pub struct PersistenceWriteHandle {
 
 impl PersistenceWriteHandle {
     pub fn start(queue_capacity: usize, policy: CommitPolicy) -> Result<Self, PersistenceError> {
+        Self::start_with_recovery_snapshot(
+            queue_capacity,
+            policy,
+            PersistenceRecoverySnapshot::default(),
+        )
+    }
+
+    pub fn start_with_recovery_snapshot(
+        queue_capacity: usize,
+        policy: CommitPolicy,
+        snapshot: PersistenceRecoverySnapshot,
+    ) -> Result<Self, PersistenceError> {
         if queue_capacity == 0 {
             return Err(PersistenceError::InvalidConfig {
                 reason: "queue_capacity must be >= 1",
@@ -422,7 +450,7 @@ impl PersistenceWriteHandle {
 
         let policy = policy.normalized();
         let (command_tx, command_rx) = mpsc::channel(queue_capacity);
-        let actor = PersistenceWriteActor::new(policy, command_rx);
+        let actor = PersistenceWriteActor::new(policy, command_rx, snapshot.records);
         let worker = spawn_task("persistence_write_actor", actor.run());
 
         Ok(Self {
@@ -480,6 +508,12 @@ impl PersistenceWriteHandle {
             .map_err(|_| PersistenceError::ActorStopped)
     }
 
+    pub async fn recovery_snapshot(&self) -> Result<PersistenceRecoverySnapshot, PersistenceError> {
+        self.committed_records()
+            .await
+            .map(|records| PersistenceRecoverySnapshot { records })
+    }
+
     pub async fn start_replay_stream(
         &self,
         request: ReplayRequest,
@@ -515,5 +549,11 @@ impl PersistenceWriteHandle {
         self.worker
             .await
             .map_err(|_| PersistenceError::ActorStopped)
+    }
+
+    pub async fn interrupt(self) {
+        drop(self.command_tx);
+        self.worker.abort();
+        let _ = self.worker.await;
     }
 }
