@@ -1,0 +1,40 @@
+# Operator Runbook (Phase 01 Control-Plane Mailboxes)
+
+This runbook defines the Phase 01 mailbox capacity contract and overload behavior for control-plane workers.
+
+## Queue Capacity Table
+
+Mailbox capacity presets are profile-based (`dev`, `default`, `high-throughput`).
+
+| Actor | dev | default | high-throughput |
+|---|---:|---:|---:|
+| `conn_supervisor` | 128 | 512 | 2048 |
+| `stream_registry` | 256 | 1024 | 4096 |
+| `persistence_worker` | 256 | 1024 | 4096 |
+| `introspection_worker` | 64 | 256 | 1024 |
+
+## Overflow Behavior Matrix
+
+Phase 01 overflow policy is non-lossy: mailbox saturation returns explicit typed errors (reject-on-overflow), and never silently drops control-plane commands.
+
+| Actor | Runtime error code | Overflow behavior | Operator action |
+|---|---|---|---|
+| `conn_supervisor` | `grip::runtime::conn_supervisor_overflow` | Reject-on-overflow via `RuntimeError::MailboxOverflow` | Reduce command rate or switch to a larger mailbox profile. |
+| `stream_registry` | `grip::runtime::stream_registry_overflow` | Reject-on-overflow via `RuntimeError::MailboxOverflow` | Reduce command rate or switch to a larger mailbox profile. |
+| `persistence_worker` | `grip::runtime::persistence_worker_overflow` | Reject-on-overflow via `RuntimeError::MailboxOverflow` | Reduce command rate or switch to a larger mailbox profile. |
+| `introspection_worker` | `grip::runtime::introspection_worker_overflow` | Reject-on-overflow via `RuntimeError::MailboxOverflow` | Reduce command rate or switch to a larger mailbox profile. |
+
+## Profile Selection
+
+Mailbox profile precedence:
+
+1. CLI: `--mailbox-capacity-profile <PROFILE>`
+2. Environment: `GRIP_MAILBOX_CAPACITY_PROFILE`
+3. Config file (`grip.toml`): `mailbox_capacity_profile = "<PROFILE>"`
+4. Fallback: `default`
+
+## Quick Verification
+
+1. Choose profile (`dev`, `default`, or `high-throughput`) and start the runtime.
+2. Confirm worker mailboxes use expected capacities from the table above.
+3. If a mailbox saturates, ensure operator diagnostics include the actor-specific overflow code.
