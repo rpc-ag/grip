@@ -78,7 +78,7 @@
 
 ### Testing & Quality
 - [x] E2E quickstart test: create tunnel and verify public-to-local HTTP flow. (done 2026-02-13, commit ecefc33e204976e555efd746270d81f744f702f7, tests: `cargo test` pass)
-- [ ] Auth tests for invalid token, revoked token, and expired token behavior.
+- [x] Auth tests for invalid token, revoked token, and expired token behavior. (done 2026-02-13, commit 659335d4cf54ed41b263952dbd20ee9a48802743, tests: `cargo test` pass)
 - [ ] Reconnect storm smoke test with bounded retry assertions.
 - [ ] API contract tests for lifecycle endpoints.
 - [ ] CLI snapshot tests for `miette` output (error code + help text present).
