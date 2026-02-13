@@ -26,3 +26,4 @@
 | 2026-02-13 | Phase 00 | Add self-host deployment guide | 56c3e08ed1fb28a85c99e7303571248bae930dba | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Add troubleshooting matrix (DNS/TLS/auth/connectivity) | b6927ea65f7c361976e2a9bd097960eca3f61767 | `cargo test --test troubleshooting_matrix_doc` (pass) |
 | 2026-02-13 | Phase 00 | Document feature profiles and intended runtime behavior per profile | 8408c5a0aee940e2bb101534ef0a2e6a3c2b23fb | `cargo test --test feature_profiles_doc` (pass) |
+| 2026-02-13 | Phase 00 | CLI supports `login`, `http`, `tcp`, `status`, and `logout` commands | 7a5bd078f74db597ee5c3f439a978f6a515a8617 | `cargo test --test mvp_cli_command_support` (pass) |
