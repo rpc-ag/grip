@@ -1,16 +1,76 @@
 use crate::error::RuntimeError;
+use crate::profile::CONFIG_PATH_ENV_VAR;
 use crate::runtime::actor::Actor;
 pub use crate::runtime::actor::{ActorRuntimeEvent, ShutdownMode, ShutdownSummary, WorkerKind};
 use crate::runtime::task::spawn_task;
+use serde::Deserialize;
+use std::env;
+use std::path::{Path, PathBuf};
+use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout, Duration};
+
+pub const MAILBOX_CAPACITY_PROFILE_ENV_VAR: &str = "GRIP_MAILBOX_CAPACITY_PROFILE";
+const DEFAULT_CONFIG_PATH: &str = "grip.toml";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MailboxCapacityProfile {
     Dev,
     Default,
     HighThroughput,
+}
+
+impl MailboxCapacityProfile {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dev => "dev",
+            Self::Default => "default",
+            Self::HighThroughput => "high-throughput",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MailboxCapacityProfileSource {
+    Cli,
+    Env,
+    Config,
+    Default,
+}
+
+impl MailboxCapacityProfileSource {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Cli => "--mailbox-capacity-profile",
+            Self::Env => MAILBOX_CAPACITY_PROFILE_ENV_VAR,
+            Self::Config => "config file",
+            Self::Default => "default",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolvedMailboxCapacityProfile {
+    pub profile: MailboxCapacityProfile,
+    pub source: MailboxCapacityProfileSource,
+}
+
+#[derive(Debug, Error)]
+pub enum MailboxCapacityConfigError {
+    #[error("unknown mailbox capacity profile `{value}` from {origin}")]
+    UnknownProfile { value: String, origin: &'static str },
+    #[error("mailbox capacity config file `{0}` was not found")]
+    ConfigNotFound(String),
+    #[error("failed to read mailbox capacity config file `{0}`")]
+    ConfigRead(String, #[source] std::io::Error),
+    #[error("failed to parse mailbox capacity config file `{0}`")]
+    ConfigParse(String, #[source] toml::de::Error),
+}
+
+#[derive(Debug, Deserialize)]
+struct MailboxCapacityConfigFile {
+    mailbox_capacity_profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +118,128 @@ impl ActorMailboxCapacities {
 impl Default for ActorMailboxCapacities {
     fn default() -> Self {
         Self::for_profile(MailboxCapacityProfile::Default)
+    }
+}
+
+pub fn resolve_mailbox_capacity_profile(
+    cli_profile: Option<&str>,
+) -> Result<ResolvedMailboxCapacityProfile, MailboxCapacityConfigError> {
+    if let Some(cli_value) = cli_profile {
+        return parse_mailbox_capacity_profile(cli_value, MailboxCapacityProfileSource::Cli);
+    }
+
+    if let Ok(env_value) = env::var(MAILBOX_CAPACITY_PROFILE_ENV_VAR) {
+        return parse_mailbox_capacity_profile(&env_value, MailboxCapacityProfileSource::Env);
+    }
+
+    if let Some(config_value) = load_config_mailbox_capacity_profile()? {
+        return parse_mailbox_capacity_profile(&config_value, MailboxCapacityProfileSource::Config);
+    }
+
+    Ok(ResolvedMailboxCapacityProfile {
+        profile: MailboxCapacityProfile::Default,
+        source: MailboxCapacityProfileSource::Default,
+    })
+}
+
+pub fn resolve_mailbox_capacities(
+    cli_profile: Option<&str>,
+) -> Result<ActorMailboxCapacities, MailboxCapacityConfigError> {
+    let resolved = resolve_mailbox_capacity_profile(cli_profile)?;
+    Ok(ActorMailboxCapacities::for_profile(resolved.profile))
+}
+
+pub fn load_mailbox_capacities_from_path(
+    config_path: impl AsRef<Path>,
+) -> Result<ActorMailboxCapacities, MailboxCapacityConfigError> {
+    let config_path = config_path.as_ref();
+    let path_string = config_path.display().to_string();
+    let content = std::fs::read_to_string(config_path)
+        .map_err(|source| MailboxCapacityConfigError::ConfigRead(path_string.clone(), source))?;
+    let parsed: MailboxCapacityConfigFile = toml::from_str(&content)
+        .map_err(|source| MailboxCapacityConfigError::ConfigParse(path_string, source))?;
+
+    match parsed.mailbox_capacity_profile {
+        Some(profile) => {
+            let resolved =
+                parse_mailbox_capacity_profile(&profile, MailboxCapacityProfileSource::Config)?;
+            Ok(ActorMailboxCapacities::for_profile(resolved.profile))
+        }
+        None => Ok(ActorMailboxCapacities::default()),
+    }
+}
+
+fn load_config_mailbox_capacity_profile() -> Result<Option<String>, MailboxCapacityConfigError> {
+    let explicit_path = env::var(CONFIG_PATH_ENV_VAR)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+
+    let path = explicit_path
+        .as_deref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
+
+    if !path.exists() {
+        if explicit_path.is_some() {
+            return Err(MailboxCapacityConfigError::ConfigNotFound(
+                path.display().to_string(),
+            ));
+        }
+        return Ok(None);
+    }
+
+    let capacities = load_mailbox_capacities_from_path(&path)?;
+    Ok(Some(
+        profile_name_from_capacities(capacities)
+            .unwrap_or(MailboxCapacityProfile::Default)
+            .as_str()
+            .to_string(),
+    ))
+}
+
+fn parse_mailbox_capacity_profile(
+    raw_value: &str,
+    source: MailboxCapacityProfileSource,
+) -> Result<ResolvedMailboxCapacityProfile, MailboxCapacityConfigError> {
+    let trimmed = raw_value.trim();
+    let normalized = trimmed.to_ascii_lowercase();
+
+    let profile = match normalized.as_str() {
+        "dev" => MailboxCapacityProfile::Dev,
+        "default" => MailboxCapacityProfile::Default,
+        "high-throughput" | "high_throughput" => MailboxCapacityProfile::HighThroughput,
+        _ => {
+            return Err(MailboxCapacityConfigError::UnknownProfile {
+                value: unknown_value_display(trimmed),
+                origin: source.label(),
+            })
+        }
+    };
+
+    Ok(ResolvedMailboxCapacityProfile { profile, source })
+}
+
+fn profile_name_from_capacities(
+    capacities: ActorMailboxCapacities,
+) -> Option<MailboxCapacityProfile> {
+    for profile in [
+        MailboxCapacityProfile::Dev,
+        MailboxCapacityProfile::Default,
+        MailboxCapacityProfile::HighThroughput,
+    ] {
+        if capacities == ActorMailboxCapacities::for_profile(profile) {
+            return Some(profile);
+        }
+    }
+    None
+}
+
+fn unknown_value_display(value: &str) -> String {
+    if value.is_empty() {
+        "<empty>".to_string()
+    } else {
+        value.to_string()
     }
 }
 
@@ -392,6 +574,7 @@ impl Actor for IntrospectionWorkerActor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn assert_actor_impl<T: Actor>() {}
 
@@ -422,5 +605,48 @@ mod tests {
         assert_eq!(high.stream_registry, 4096);
         assert_eq!(high.persistence_worker, 4096);
         assert_eq!(high.introspection_worker, 1024);
+    }
+
+    #[test]
+    fn mailbox_capacity_profile_parser_accepts_supported_values() {
+        let high =
+            parse_mailbox_capacity_profile("high-throughput", MailboxCapacityProfileSource::Cli)
+                .expect("high-throughput should parse");
+        assert_eq!(high.profile, MailboxCapacityProfile::HighThroughput);
+        assert_eq!(high.source, MailboxCapacityProfileSource::Cli);
+    }
+
+    #[test]
+    fn mailbox_capacity_profile_parser_rejects_unknown_values() {
+        let err = parse_mailbox_capacity_profile("oversized", MailboxCapacityProfileSource::Env)
+            .expect_err("unknown profile must fail");
+        assert_eq!(
+            err.to_string(),
+            "unknown mailbox capacity profile `oversized` from GRIP_MAILBOX_CAPACITY_PROFILE"
+        );
+    }
+
+    #[test]
+    fn load_mailbox_capacities_from_path_reads_profile_field() {
+        let path = temp_config_path();
+        std::fs::write(&path, "mailbox_capacity_profile = \"dev\"\n")
+            .expect("config file should be writable");
+
+        let capacities = load_mailbox_capacities_from_path(&path)
+            .expect("config profile should map to capacities");
+        assert_eq!(
+            capacities,
+            ActorMailboxCapacities::for_profile(MailboxCapacityProfile::Dev)
+        );
+
+        let _ = std::fs::remove_file(path);
+    }
+
+    fn temp_config_path() -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time should be monotonic")
+            .as_nanos();
+        std::env::temp_dir().join(format!("grip-mailbox-capacity-{nanos}.toml"))
     }
 }
