@@ -55,3 +55,4 @@
 | 2026-02-13 | Phase 01 | Publish queue capacity table | 83787f024a87b8f00b917abaf9e14f074e4e793a | `cargo test --test queue_capacity_runbook_doc -- --test-threads=1 && cargo test --test mailbox_capacity_profile_config -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 01 | Document shutdown runbook | 33a117dab9edcbf149d28b19e5a3b53f70d561f1 | `cargo test --test shutdown_runbook_doc -- --test-threads=1 && cargo test --test shutdown_coordinator -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 02 | Implement `TransportAdapter` trait and shared event model | e3b60ef78580bed6ee6c0919b43298e9d9c2fc5f | `cargo test --test transport_adapter_conformance_compile -- --test-threads=1` (pass) |
+| 2026-02-13 | Phase 02 | Build QUIC adapter path | 4484a701b505f50c0130e0fe0315ae4c59590533 | `cargo test --test quic_adapter_integration -- --test-threads=1 && cargo test --test transport_adapter_conformance_compile -- --test-threads=1` (pass) |
