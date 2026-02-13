@@ -107,7 +107,7 @@
 
 ### Testing & Quality
 - [x] Ticket: Conformance suite for adapter parity — Deliverable: single suite run against QUIC and WS — Verify: identical outcomes for canonical command traces. (done 2026-02-13, commit 62f8e154d106327608df5891f117343e1c71c959, tests: `cargo test --test transport_adapter_parity_conformance --test transport_adapter_conformance_compile -- --test-threads=1` pass)
-- [ ] Ticket: Packet-loss chaos tests — Deliverable: deterministic loss scenarios (e.g., 1%, 5%, burst) — Verify: no panic and successful reconnect where expected.
+- [x] Ticket: Packet-loss chaos tests — Deliverable: deterministic loss scenarios (e.g., 1%, 5%, burst) — Verify: no panic and successful reconnect where expected. (done 2026-02-13, commit facd0dbc209806f1191cdce6672a4d63626ac721, tests: `cargo test --test packet_loss_chaos --test packet_loss_chaos_doc -- --test-threads=1 && cargo test --test transport_adapter_conformance_compile -- --test-threads=1` pass)
 - [ ] Ticket: Reconnect-storm tests — Deliverable: multi-client reconnect harness — Verify: bounded retry rates and stable queue depths.
 - [ ] Ticket: Persistence crash-recovery tests — Deliverable: simulated process interruption tests — Verify: committed data durability and replay consistency.
 - [ ] Ticket: Replay memory bounds tests — Deliverable: large-stream replay scenario — Verify: RSS remains within phase budget.
