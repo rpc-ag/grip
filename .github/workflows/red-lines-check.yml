@@ -1,0 +1,22 @@
+name: red-lines-check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  red-lines:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify RED_LINES and PR checklist hook
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f RED_LINES.md
+          test -f .github/pull_request_template.md
+          grep -Fq "RED_LINES.md" .github/pull_request_template.md
