@@ -4,5 +4,6 @@ pub mod endpoint_policy;
 pub mod error;
 pub mod ingress;
 pub mod profile;
+pub mod reconnect;
 pub mod runtime;
 pub mod status;
