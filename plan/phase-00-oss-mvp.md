@@ -87,7 +87,7 @@
 - [x] CI check verifies `RED_LINES.md` checklist gate is present for PR review templates/workflow. (done 2026-02-13, commit f7e41222509dbef0c65f9c334dc08a4e45b1becf, tests: `cargo test --test red_lines_enforcement` pass)
 
 ### Documentation
-- [ ] Add one-minute quickstart.
+- [x] Add one-minute quickstart. (done 2026-02-13, commit 023e4b2430d73f333ad681cf899b1832e4df516b, tests: `cargo test` pass)
 - [ ] Add self-host deployment guide.
 - [ ] Add troubleshooting matrix (DNS/TLS/auth/connectivity).
 - [ ] Document feature profiles and intended runtime behavior per profile.
