@@ -20,7 +20,7 @@
 - [x] Edge exposes minimal control API for tunnel lifecycle (`create/list/delete`) and token validation.
 - [x] Endpoint strategy documented: default wildcard domain + custom domain path. (done 2026-02-13, commit 9a6b881b11d116662e9db6139285fb4bf4f6704f, tests: `cargo test --test endpoint_strategy_doc` pass)
 - [x] TLS strategy documented and runnable in dev/staging (self-signed or proxy-terminated). (done 2026-02-13, commit e99e7f1ac1e5b4a3559f8903589c0938eb474436, tests: `cargo test --test tls_strategy_doc` pass)
-- [ ] Quickstart and troubleshooting docs validated by a clean-machine test.
+- [x] Quickstart and troubleshooting docs validated by a clean-machine test. (done 2026-02-13, commit 9750bd776079201091c97c837965143fcdbdf2e7, tests: `cargo test --test clean_machine_docs_validation --test quickstart_doc --test troubleshooting_matrix_doc` pass)
 - [x] CLI argument parsing is implemented with `clap` derive and explicit profile selection precedence (`--profile` > `GRIP_PROFILE` > config file > `production`).
 - [x] User-facing runtime errors use `miette::Diagnostic` with remediation guidance.
 - [x] `grip status` includes a live `ratatui` view (requests/sec, recent requests, tunnel p99 latency).

@@ -29,3 +29,4 @@
 | 2026-02-13 | Phase 00 | CLI supports `login`, `http`, `tcp`, `status`, and `logout` commands | 7a5bd078f74db597ee5c3f439a978f6a515a8617 | `cargo test --test mvp_cli_command_support` (pass) |
 | 2026-02-13 | Phase 00 | Endpoint strategy documented: default wildcard domain + custom domain path | 9a6b881b11d116662e9db6139285fb4bf4f6704f | `cargo test --test endpoint_strategy_doc` (pass) |
 | 2026-02-13 | Phase 00 | TLS strategy documented and runnable in dev/staging (self-signed or proxy-terminated) | e99e7f1ac1e5b4a3559f8903589c0938eb474436 | `cargo test --test tls_strategy_doc` (pass) |
+| 2026-02-13 | Phase 00 | Quickstart and troubleshooting docs validated by a clean-machine test | 9750bd776079201091c97c837965143fcdbdf2e7 | `cargo test --test clean_machine_docs_validation --test quickstart_doc --test troubleshooting_matrix_doc` (pass) |
