@@ -19,3 +19,4 @@
 | 2026-02-13 | Phase 00 | Reconnect storm smoke test with bounded retry assertions | dd73f85a8e487456a76d139ed3b490afde26a9f1 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | API contract tests for lifecycle endpoints | 4e91439600462a086ad09ee1da809de37f093c03 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | CLI snapshot tests for `miette` output (error code + help text present) | 5e91398bb6820834d72251b8b596a8434ccd26b1 | `cargo test` (pass) |
+| 2026-02-13 | Phase 00 | Status UX tests for TUI widget rendering and non-TUI fallback behavior | 8149d6e2f63824d218355291e74c4806c1e0bec3 | `cargo test --test status_output` (pass) |
