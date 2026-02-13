@@ -2,13 +2,84 @@ use crate::transport::adapter::{
     CloseReason, TransportAdapter, TransportAdapterError, TransportAdapterKind, TransportEvent,
     TransportFrame, TransportResultFuture, TransportTarget,
 };
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WsConnectionState {
+    #[default]
+    Idle,
+    Handshaking,
+    Connected,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WsFlowControlConfig {
+    pub max_streams: u32,
+    pub send_window_bytes: usize,
+    pub recv_window_bytes: usize,
+}
+
+impl Default for WsFlowControlConfig {
+    fn default() -> Self {
+        Self {
+            max_streams: 32,
+            send_window_bytes: 256 * 1024,
+            recv_window_bytes: 256 * 1024,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WsTransportConfig {
+    pub flow_control: WsFlowControlConfig,
+}
 
 #[derive(Debug, Default)]
 pub struct WsTransportAdapter {
+    config: WsTransportConfig,
     connected_authority: Option<String>,
     closed: bool,
+    state: WsConnectionState,
+    open_streams: BTreeSet<u64>,
     pending_events: VecDeque<TransportEvent>,
+}
+
+impl WsTransportAdapter {
+    pub fn with_config(config: WsTransportConfig) -> Result<Self, TransportAdapterError> {
+        if config.flow_control.max_streams == 0 {
+            return Err(TransportAdapterError::InvalidConfig {
+                reason: "max_streams must be >= 1",
+            });
+        }
+        if config.flow_control.send_window_bytes == 0 {
+            return Err(TransportAdapterError::InvalidConfig {
+                reason: "send_window_bytes must be >= 1",
+            });
+        }
+        if config.flow_control.recv_window_bytes == 0 {
+            return Err(TransportAdapterError::InvalidConfig {
+                reason: "recv_window_bytes must be >= 1",
+            });
+        }
+
+        Ok(Self {
+            config,
+            connected_authority: None,
+            closed: false,
+            state: WsConnectionState::Idle,
+            open_streams: BTreeSet::new(),
+            pending_events: VecDeque::new(),
+        })
+    }
+
+    pub fn config(&self) -> WsTransportConfig {
+        self.config
+    }
+
+    pub fn state(&self) -> WsConnectionState {
+        self.state
+    }
 }
 
 impl TransportAdapter for WsTransportAdapter {
@@ -21,8 +92,10 @@ impl TransportAdapter for WsTransportAdapter {
             if let Some(current) = &self.connected_authority {
                 return Err(TransportAdapterError::AlreadyConnected(current.clone()));
             }
+            self.state = WsConnectionState::Handshaking;
             self.closed = false;
             self.connected_authority = Some(target.authority.clone());
+            self.state = WsConnectionState::Connected;
             self.pending_events.push_back(TransportEvent::Connected {
                 authority: target.authority,
             });
@@ -38,6 +111,14 @@ impl TransportAdapter for WsTransportAdapter {
             if self.connected_authority.is_none() {
                 return Err(TransportAdapterError::NotConnected);
             }
+            if !self.open_streams.contains(&frame.stream_id)
+                && self.open_streams.len() >= self.config.flow_control.max_streams as usize
+            {
+                return Err(TransportAdapterError::FlowControlExceeded {
+                    max_streams: self.config.flow_control.max_streams,
+                });
+            }
+            self.open_streams.insert(frame.stream_id);
             self.pending_events.push_back(TransportEvent::Frame(frame));
             Ok(())
         })
@@ -61,6 +142,8 @@ impl TransportAdapter for WsTransportAdapter {
             }
             self.connected_authority = None;
             self.closed = true;
+            self.state = WsConnectionState::Closed;
+            self.open_streams.clear();
             self.pending_events.push_back(TransportEvent::Closed(reason));
             Ok(())
         })
