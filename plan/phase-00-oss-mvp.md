@@ -68,7 +68,7 @@
 - [x] Implement ingress route resolution (host/path/tcp) and offline tunnel behavior. (done 2026-02-13, commit 6fe50725da92d3753498c9dac09300ab42ac1713, tests: `cargo test` pass)
 - [x] Add endpoint policy module (naming rules, collision behavior, ownership). (done 2026-02-13, commit 6196ddc1c8d803d61873469a4d9eb4ee915162a9, tests: `cargo test` pass)
 - [x] Add dev deployment artifacts (Dockerfile + compose + sample env). (done 2026-02-13, commit 82eaaf6a8adf9783f06a3cf5ef0b63f1aed77c8c, tests: `cargo test` pass)
-- [ ] Wire CLI parser with `clap` derive and command-specific config validation.
+- [x] Wire CLI parser with `clap` derive and command-specific config validation. (done 2026-02-13, commit 00a4445db283a955356f9c6a48a9af4403464309, tests: `cargo test` pass)
 - [ ] Introduce MVP error taxonomy implementing `miette::Diagnostic` for operator-facing commands.
 - [ ] Implement `ratatui` live status dashboard with fallback non-interactive output mode.
 - [ ] Add span instrumentation wrapper for all `tokio::spawn` callsites with `task_name` and `parent_id`.
