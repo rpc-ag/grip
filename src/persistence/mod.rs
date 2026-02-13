@@ -1,3 +1,4 @@
+use crate::overload::{mapping_for_boundary, OverloadBoundary, OverloadResponseMapping};
 use crate::runtime::task::spawn_task;
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -137,6 +138,16 @@ pub struct ReplayMetrics {
     pub timed_out: bool,
 }
 
+impl ReplayMetrics {
+    pub fn overload_mapping(&self) -> Option<OverloadResponseMapping> {
+        if self.timed_out {
+            Some(mapping_for_boundary(OverloadBoundary::Replay))
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ReplayStream {
     chunk_rx: mpsc::Receiver<ReplayChunk>,
@@ -192,6 +203,15 @@ pub enum PersistenceError {
     ReplayMetricsConsumed,
     #[error("invalid persistence write actor config: {reason}")]
     InvalidConfig { reason: &'static str },
+}
+
+impl PersistenceError {
+    pub fn overload_mapping(&self) -> Option<OverloadResponseMapping> {
+        match self {
+            Self::QueueOverflow { .. } => Some(mapping_for_boundary(OverloadBoundary::Persistence)),
+            _ => None,
+        }
+    }
 }
 
 pub type PendingCommit = oneshot::Receiver<Result<CommitReceipt, PersistenceError>>;

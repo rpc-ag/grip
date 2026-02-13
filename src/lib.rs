@@ -4,6 +4,7 @@ pub mod domain;
 pub mod endpoint_policy;
 pub mod error;
 pub mod ingress;
+pub mod overload;
 pub mod persistence;
 pub mod profile;
 pub mod reconnect;

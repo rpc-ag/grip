@@ -1,3 +1,4 @@
+use crate::overload::{mapping_for_boundary, OverloadBoundary, OverloadEnvelope};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -8,6 +9,7 @@ pub const INGRESS_API_VERSION: &str = "v1";
 pub const INGRESS_OFFLINE_CODE: &str = "INGRESS_TUNNEL_OFFLINE";
 pub const INGRESS_OFFLINE_HELP: &str =
     "Reconnect the agent backing this tunnel, then retry the request.";
+pub const INGRESS_OVERLOAD_CODE: &str = "INGRESS_OVERLOAD";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TunnelAvailability {
@@ -81,6 +83,30 @@ impl IntoResponse for IngressUnavailable {
         };
 
         (StatusCode::SERVICE_UNAVAILABLE, Json(envelope)).into_response()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IngressOverload {
+    pub reason: String,
+}
+
+impl IngressOverload {
+    pub fn new(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+        }
+    }
+}
+
+impl IntoResponse for IngressOverload {
+    fn into_response(self) -> Response {
+        let mapping = mapping_for_boundary(OverloadBoundary::Ingress);
+        debug_assert_eq!(mapping.error_code, INGRESS_OVERLOAD_CODE);
+
+        let envelope =
+            OverloadEnvelope::from_mapping(mapping, format!("ingress overload: {}", self.reason));
+        (mapping.status_code, Json(envelope)).into_response()
     }
 }
 
