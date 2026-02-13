@@ -36,3 +36,4 @@
 | 2026-02-13 | Phase 01 | Introduce typed error hierarchy | cc603493eab9fe6b18063fedd67f74e67e163a2d | `cargo test --test error_taxonomy` (pass) |
 | 2026-02-13 | Phase 01 | Implement actor skeleton graph | 4f946459c9b93788d955a4b13258fa6a578f1abf | `cargo test --test actor_skeleton_graph` (pass) |
 | 2026-02-13 | Phase 01 | Define shared `Actor` trait contract | 6f8a55f3a24c5b71737820c873fb2973f79853a5 | `cargo test --lib core_workers_compile_against_actor_trait` (pass) |
+| 2026-02-13 | Phase 01 | Add bounded queue/backpressure policy | 70d2d81b9de88920f04212430202cad66961e631 | `cargo test --test actor_overflow` (pass) |

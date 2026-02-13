@@ -210,7 +210,7 @@
 - [x] Ticket: Introduce typed error hierarchy — Deliverable: `GripError` + subsystem enums with `source` propagation — Verify: integration test asserts top-level error mapping for representative failures. (done 2026-02-13, commit cc603493eab9fe6b18063fedd67f74e67e163a2d, tests: `cargo test --test error_taxonomy` pass)
 - [x] Ticket: Implement actor skeleton graph — Deliverable: runnable supervisor that starts/stops four workers — Verify: integration test asserts startup order and graceful termination. (done 2026-02-13, commit 4f946459c9b93788d955a4b13258fa6a578f1abf, tests: `cargo test --test actor_skeleton_graph` pass)
 - [x] Ticket: Define shared `Actor` trait contract — Deliverable: one runtime actor lifecycle API — Verify: all core workers compile against the trait. (done 2026-02-13, commit 6f8a55f3a24c5b71737820c873fb2973f79853a5, tests: `cargo test --lib core_workers_compile_against_actor_trait` pass)
-- [ ] Ticket: Add bounded queue/backpressure policy — Deliverable: queue capacities in config + overflow mappings — Verify: overload tests assert deterministic error code per actor.
+- [x] Ticket: Add bounded queue/backpressure policy — Deliverable: queue capacities in config + overflow mappings — Verify: overload tests assert deterministic error code per actor. (done 2026-02-13, commit 70d2d81b9de88920f04212430202cad66961e631, tests: `cargo test --test actor_overflow` pass)
 - [ ] Ticket: Build shutdown coordinator — Deliverable: cancellation fanout + deadline-bounded drain + summary event — Verify: normal and forced timeout integration tests.
 
 ### Testing & Quality
