@@ -1,3 +1,4 @@
+use crate::metrics::runtime_metrics;
 use crate::overload::{mapping_for_boundary, OverloadBoundary, OverloadResponseMapping};
 use crate::runtime::task::spawn_task;
 use std::collections::VecDeque;
@@ -347,6 +348,7 @@ impl PersistenceWriteActor {
             oneshot::Sender<Result<CommitReceipt, PersistenceError>>,
         )>,
     ) {
+        runtime_metrics().add_persistence_commit_total(batch.len() as u64);
         for (request, response) in batch {
             let commit_index = self.next_commit_index;
             self.next_commit_index += 1;
@@ -374,6 +376,7 @@ impl PersistenceWriteActor {
         chunk_tx: mpsc::Sender<ReplayChunk>,
         metrics_tx: oneshot::Sender<ReplayMetrics>,
     ) {
+        runtime_metrics().inc_persistence_replay_started_total();
         let request = request.normalized();
         let replay_chunks = self
             .records
@@ -405,6 +408,7 @@ impl PersistenceWriteActor {
                     }
                     Err(_) => {
                         timed_out = true;
+                        runtime_metrics().inc_persistence_replay_timeout_total();
                         break;
                     }
                 }
@@ -481,9 +485,12 @@ impl PersistenceWriteHandle {
                 response: response_tx,
             })
             .map_err(|source| match source {
-                mpsc::error::TrySendError::Full(_) => PersistenceError::QueueOverflow {
-                    capacity: self.queue_capacity,
-                },
+                mpsc::error::TrySendError::Full(_) => {
+                    runtime_metrics().inc_persistence_queue_overflow_total();
+                    PersistenceError::QueueOverflow {
+                        capacity: self.queue_capacity,
+                    }
+                }
                 mpsc::error::TrySendError::Closed(_) => PersistenceError::ActorStopped,
             })?;
 

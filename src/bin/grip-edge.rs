@@ -1,5 +1,6 @@
 use axum::routing::get;
 use grip::control_api::{self, SeedToken};
+use grip::metrics::metrics_handler;
 use grip::profile::resolve_profile;
 use grip::runtime::async_debug::init_async_debug_console;
 use grip::runtime::task::spawn_task;
@@ -28,7 +29,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         owner_id: config.seed_owner_id,
         token: config.seed_token,
     }]);
-    let app = control_api::router(state).route("/healthz", get(healthz));
+    let app = control_api::router(state)
+        .route("/healthz", get(healthz))
+        .route("/metrics", get(metrics_handler));
 
     let listener = tokio::net::TcpListener::bind(&config.listen_addr).await?;
     println!("grip-edge listening on {}", config.listen_addr);

@@ -1,3 +1,4 @@
+use crate::metrics::runtime_metrics;
 use crate::transport::adapter::{
     CloseReason, TransportAdapter, TransportAdapterError, TransportAdapterKind, TransportEvent,
     TransportFrame, TransportResultFuture, TransportTarget,
@@ -139,6 +140,7 @@ impl TransportAdapter for WsTransportAdapter {
             self.pending_events.push_back(WsQueuedEvent::Connected {
                 authority: target.authority,
             });
+            runtime_metrics().inc_transport_ws_connect_total();
             Ok(())
         })
     }
@@ -162,6 +164,7 @@ impl TransportAdapter for WsTransportAdapter {
             let queued_frame = self.buffer_pool.queue_frame(frame);
             self.pending_events
                 .push_back(WsQueuedEvent::Frame(queued_frame));
+            runtime_metrics().inc_transport_ws_send_total();
             Ok(())
         })
     }
@@ -179,6 +182,7 @@ impl TransportAdapter for WsTransportAdapter {
                 }
                 WsQueuedEvent::Closed(reason) => TransportEvent::Closed(reason),
             };
+            runtime_metrics().inc_transport_ws_recv_total();
             Ok(event)
         })
     }

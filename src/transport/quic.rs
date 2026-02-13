@@ -1,3 +1,4 @@
+use crate::metrics::runtime_metrics;
 use crate::transport::adapter::{
     CloseReason, TransportAdapter, TransportAdapterError, TransportAdapterKind, TransportEvent,
     TransportFrame, TransportResultFuture, TransportTarget,
@@ -139,6 +140,7 @@ impl TransportAdapter for QuicTransportAdapter {
             self.pending_events.push_back(QuicQueuedEvent::Connected {
                 authority: target.authority,
             });
+            runtime_metrics().inc_transport_quic_connect_total();
             Ok(())
         })
     }
@@ -163,6 +165,7 @@ impl TransportAdapter for QuicTransportAdapter {
             let queued_frame = self.buffer_pool.queue_frame(frame);
             self.pending_events
                 .push_back(QuicQueuedEvent::Frame(queued_frame));
+            runtime_metrics().inc_transport_quic_send_total();
             Ok(())
         })
     }
@@ -180,6 +183,7 @@ impl TransportAdapter for QuicTransportAdapter {
                 }
                 QuicQueuedEvent::Closed(reason) => TransportEvent::Closed(reason),
             };
+            runtime_metrics().inc_transport_quic_recv_total();
             Ok(event)
         })
     }
