@@ -4,11 +4,16 @@ use tokio::sync::mpsc;
 #[tokio::test(flavor = "current_thread")]
 async fn actor_graph_starts_workers_in_order_and_shuts_down_gracefully() {
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let supervisor = ActorGraphSupervisor::start(event_tx).await.expect("startup should succeed");
+    let supervisor = ActorGraphSupervisor::start(event_tx)
+        .await
+        .expect("startup should succeed");
 
     let mut started = Vec::new();
     for _ in 0..WorkerKind::STARTUP_ORDER.len() {
-        let event = event_rx.recv().await.expect("startup event should be emitted");
+        let event = event_rx
+            .recv()
+            .await
+            .expect("startup event should be emitted");
         match event {
             ActorRuntimeEvent::WorkerStarted(kind) => started.push(kind),
             other => panic!("unexpected event before startup completed: {other:?}"),
@@ -23,7 +28,10 @@ async fn actor_graph_starts_workers_in_order_and_shuts_down_gracefully() {
 
     let mut stopped = Vec::new();
     for _ in 0..WorkerKind::STARTUP_ORDER.len() {
-        let event = event_rx.recv().await.expect("shutdown event should be emitted");
+        let event = event_rx
+            .recv()
+            .await
+            .expect("shutdown event should be emitted");
         match event {
             ActorRuntimeEvent::WorkerStopped(kind) => stopped.push(kind),
             other => panic!("unexpected event during shutdown: {other:?}"),
@@ -35,4 +43,3 @@ async fn actor_graph_starts_workers_in_order_and_shuts_down_gracefully() {
     expected.sort();
     assert_eq!(stopped, expected);
 }
-

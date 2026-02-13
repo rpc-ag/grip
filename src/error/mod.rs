@@ -2,6 +2,7 @@ use crate::cli::validation::CliValidationError;
 use crate::control_api::ControlApiError;
 use crate::domain::connection_fsm::IllegalTransitionError;
 use crate::domain::id::IdValidationError;
+use crate::runtime::actor::WorkerKind;
 use miette::Diagnostic;
 use std::fmt::Display;
 use thiserror::Error;
@@ -91,6 +92,8 @@ impl From<IllegalTransitionError> for DomainError {
 pub enum RuntimeError {
     #[error("operator runtime failure: {message}")]
     OperatorFailure { message: String },
+    #[error("control-plane mailbox for actor `{actor}` is full at capacity {capacity}")]
+    MailboxOverflow { actor: WorkerKind, capacity: usize },
 }
 
 #[derive(Debug, Error)]
@@ -127,6 +130,7 @@ impl Diagnostic for RuntimeError {
     fn code<'a>(&'a self) -> Option<Box<dyn Display + 'a>> {
         match self {
             Self::OperatorFailure { .. } => Some(Box::new("grip::runtime::operator_failure")),
+            Self::MailboxOverflow { actor, .. } => Some(Box::new(actor.overload_error_code())),
         }
     }
 
@@ -134,6 +138,9 @@ impl Diagnostic for RuntimeError {
         match self {
             Self::OperatorFailure { .. } => Some(Box::new(
                 "Inspect logs and retry. If persistent, restart the process.",
+            )),
+            Self::MailboxOverflow { .. } => Some(Box::new(
+                "Reduce control-plane command rate or use a larger mailbox capacity profile.",
             )),
         }
     }

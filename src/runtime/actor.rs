@@ -1,4 +1,5 @@
 use crate::error::RuntimeError;
+use std::fmt::{self, Display};
 use std::future::Future;
 use std::pin::Pin;
 use tokio::sync::{mpsc, oneshot};
@@ -27,6 +28,21 @@ impl WorkerKind {
             Self::PersistenceWorker => "persistence_worker",
             Self::IntrospectionWorker => "introspection_worker",
         }
+    }
+
+    pub fn overload_error_code(self) -> &'static str {
+        match self {
+            Self::ConnSupervisor => "grip::runtime::conn_supervisor_overflow",
+            Self::StreamRegistry => "grip::runtime::stream_registry_overflow",
+            Self::PersistenceWorker => "grip::runtime::persistence_worker_overflow",
+            Self::IntrospectionWorker => "grip::runtime::introspection_worker_overflow",
+        }
+    }
+}
+
+impl Display for WorkerKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.task_name())
     }
 }
 
