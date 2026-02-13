@@ -6,6 +6,7 @@ use crate::transport::buffer_pool::{
     QueuedTransportFrame, TransportBufferPool, TransportBufferPoolConfig,
     TransportBufferPoolMetrics,
 };
+use crate::transport::profile::{TransportProfile, TransportProfileSettings};
 use std::collections::{BTreeSet, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -39,7 +40,7 @@ pub struct QuicTransportConfig {
     pub flow_control: QuicFlowControlConfig,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct QuicTransportAdapter {
     config: QuicTransportConfig,
     connected_authority: Option<String>,
@@ -52,7 +53,15 @@ pub struct QuicTransportAdapter {
 
 impl QuicTransportAdapter {
     pub fn with_config(config: QuicTransportConfig) -> Result<Self, TransportAdapterError> {
-        Self::with_pool_config(config, TransportBufferPoolConfig::default())
+        let settings = TransportProfileSettings::for_profile(TransportProfile::Default);
+        Self::with_pool_config(config, settings.buffer_pool)
+    }
+
+    pub fn with_transport_profile(
+        profile: TransportProfile,
+    ) -> Result<Self, TransportAdapterError> {
+        let settings = TransportProfileSettings::for_profile(profile);
+        Self::with_pool_config(QuicTransportConfig::default(), settings.buffer_pool)
     }
 
     pub fn with_pool_config(
@@ -96,6 +105,13 @@ impl QuicTransportAdapter {
 
     pub fn buffer_pool_metrics(&self) -> TransportBufferPoolMetrics {
         self.buffer_pool.metrics()
+    }
+}
+
+impl Default for QuicTransportAdapter {
+    fn default() -> Self {
+        Self::with_transport_profile(TransportProfile::Default)
+            .expect("default transport profile should yield a valid QUIC adapter")
     }
 }
 

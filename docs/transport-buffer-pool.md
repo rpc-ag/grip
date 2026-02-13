@@ -26,7 +26,13 @@ Pool settings use `TransportBufferPoolConfig`:
 
 `TransportBufferPoolConfig::disabled()` is used for baseline tests and safe rollback.
 
-Current constructor wiring keeps a conservative default pool (`4 KiB`, `1024` pages). Profile-specific pool sizing from the CTO defaults is tracked by the separate transport profile ticket.
+Constructor wiring now uses Phase 02 transport profile settings for pool sizing:
+
+- `dev`: `4 KiB` pages, `1024` page count
+- `default`: `4 KiB` pages, `8192` page count
+- `high-throughput`: `8 KiB` pages, `32768` page count
+
+Transport profile resolution and config examples are documented in `docs/transport-profile-config.md`.
 
 ## Verification Contract
 
