@@ -65,7 +65,7 @@
 ### Product + Engineering
 - [x] Define MVP command UX and help text conventions. (done 2026-02-13, commit 28e7477eb4945d7b3ee58b6532ce50d47eb6710e, tests: `cargo test` pass)
 - [x] Implement control API v1 for tunnel lifecycle and token validation. (done 2026-02-13, commit 8935c31e4f63229f0e5c7a1d69a4e7507a764f7f, tests: `cargo test` pass)
-- [ ] Implement ingress route resolution (host/path/tcp) and offline tunnel behavior.
+- [x] Implement ingress route resolution (host/path/tcp) and offline tunnel behavior. (done 2026-02-13, commit 6fe50725da92d3753498c9dac09300ab42ac1713, tests: `cargo test` pass)
 - [ ] Add endpoint policy module (naming rules, collision behavior, ownership).
 - [ ] Add dev deployment artifacts (Dockerfile + compose + sample env).
 - [ ] Wire CLI parser with `clap` derive and command-specific config validation.
