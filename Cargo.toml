@@ -19,6 +19,8 @@ tracing = "0.1.41"
 console-subscriber = "0.4.1"
 toml = "0.8.19"
 sharded-slab = "0.1.7"
+rkyv = { version = "0.7.45", features = ["validation"] }
+bytecheck = "0.6.12"
 
 [dev-dependencies]
 assert_cmd = "2.0.16"
