@@ -1,0 +1,16 @@
+use std::fs;
+
+#[test]
+fn rust_house_gates_workflow_enforces_fmt_clippy_and_test_jobs() {
+    let workflow = fs::read_to_string(".github/workflows/rust-house-gates.yml")
+        .expect("rust-house-gates workflow should exist");
+
+    assert!(workflow.contains("name: rust-house-gates"));
+    assert!(workflow.contains("fmt:"));
+    assert!(workflow.contains("clippy:"));
+    assert!(workflow.contains("test:"));
+
+    assert!(workflow.contains("cargo fmt --all -- --check"));
+    assert!(workflow.contains("cargo clippy --all-targets --all-features -- -D warnings"));
+    assert!(workflow.contains("cargo test --all-targets"));
+}
