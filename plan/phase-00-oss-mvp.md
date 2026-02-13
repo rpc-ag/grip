@@ -17,7 +17,7 @@
 
 ### Definition of Done
 - [ ] CLI supports `login`, `http`, `tcp`, `status`, and `logout` commands.
-- [ ] Edge exposes minimal control API for tunnel lifecycle (`create/list/delete`) and token validation.
+- [x] Edge exposes minimal control API for tunnel lifecycle (`create/list/delete`) and token validation.
 - [ ] Endpoint strategy documented: default wildcard domain + custom domain path.
 - [ ] TLS strategy documented and runnable in dev/staging (self-signed or proxy-terminated).
 - [ ] Quickstart and troubleshooting docs validated by a clean-machine test.
@@ -80,7 +80,7 @@
 - [x] E2E quickstart test: create tunnel and verify public-to-local HTTP flow. (done 2026-02-13, commit ecefc33e204976e555efd746270d81f744f702f7, tests: `cargo test` pass)
 - [x] Auth tests for invalid token, revoked token, and expired token behavior. (done 2026-02-13, commit 659335d4cf54ed41b263952dbd20ee9a48802743, tests: `cargo test` pass)
 - [x] Reconnect storm smoke test with bounded retry assertions. (done 2026-02-13, commit dd73f85a8e487456a76d139ed3b490afde26a9f1, tests: `cargo test` pass)
-- [ ] API contract tests for lifecycle endpoints.
+- [x] API contract tests for lifecycle endpoints. (done 2026-02-13, commit 4e91439600462a086ad09ee1da809de37f093c03, tests: `cargo test` pass)
 - [ ] CLI snapshot tests for `miette` output (error code + help text present).
 - [ ] Status UX tests for TUI widget rendering and non-TUI fallback behavior.
 - [ ] Telemetry test ensuring spawned task spans include required metadata fields.

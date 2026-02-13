@@ -17,3 +17,4 @@
 | 2026-02-13 | Phase 00 | E2E quickstart test: create tunnel and verify public-to-local HTTP flow | ecefc33e204976e555efd746270d81f744f702f7 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Auth tests for invalid token, revoked token, and expired token behavior | 659335d4cf54ed41b263952dbd20ee9a48802743 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Reconnect storm smoke test with bounded retry assertions | dd73f85a8e487456a76d139ed3b490afde26a9f1 | `cargo test` (pass) |
+| 2026-02-13 | Phase 00 | API contract tests for lifecycle endpoints | 4e91439600462a086ad09ee1da809de37f093c03 | `cargo test` (pass) |
