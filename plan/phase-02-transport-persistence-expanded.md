@@ -116,7 +116,7 @@
 
 ### DevOps / Delivery
 - [x] Ticket: Add transport profile configs — Deliverable: dev/default/high-throughput settings — Verify: profile smoke tests and docs updates. (done 2026-02-13, commit d996dc6ccacd5cef7ef03c136598ffa238c3c3b8, tests: `cargo test --test transport_profile_config --test transport_profile_config_doc --test quic_adapter_integration --test ws_adapter_integration --test transport_buffer_pool_doc --test transport_adapter_conformance_compile -- --test-threads=1` pass)
-- [ ] Ticket: Wire transport/persistence metrics exporters — Deliverable: runtime metrics endpoint/dashboard feed — Verify: metrics visible in staging.
+- [x] Ticket: Wire transport/persistence metrics exporters — Deliverable: runtime metrics endpoint/dashboard feed — Verify: metrics visible in staging. (done 2026-02-13, commit f8317fed8cdb5ff104c383c9c327deb2ab0f7769, tests: `cargo test --test transport_persistence_metrics_exporter --test transport_persistence_metrics_exporter_doc --test persistence_write_actor --test replay_chunk_streaming --test quic_adapter_integration --test ws_adapter_integration --test transport_adapter_conformance_compile -- --test-threads=1` pass)
 - [ ] Ticket: Add nightly chaos jobs — Deliverable: CI/nightly jobs for loss and reconnect churn — Verify: artifact retention with failure traces.
 - [ ] Ticket: Add async-debug profile wiring — Deliverable: `console-subscriber` integration and runbook — Verify: Phase 02 engineers can inspect runtime behavior with `tokio-console`.
 
