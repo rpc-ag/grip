@@ -37,6 +37,8 @@ Per-profile advanced runtime controls are staged incrementally in later phases, 
 
 Async runtime debug workflow: `docs/async-debug-profile-runbook.md`.
 
+Phase 02 transport/persistence async-debug workflow: `docs/phase02-async-debug-runbook.md`.
+
 ## Quick examples
 
 ```bash
