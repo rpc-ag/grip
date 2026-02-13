@@ -44,3 +44,4 @@
 | 2026-02-13 | Phase 01 | Add property tests for ID/state invariants | 108d7689b369815e0a4636e9676aae72880748da | `cargo test --test id_state_invariants` (pass) |
 | 2026-02-13 | Phase 01 | Add actor overflow tests | 42d0c46802a69fd1502e12dfa51b1514e9d8694d | `cargo test --test actor_overflow -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 01 | Add shutdown race tests | 3919a6fc57d0c714b91d6be992bc5074f95ebf1a | `cargo test --test shutdown_coordinator -- --test-threads=1` (pass) |
+| 2026-02-13 | Phase 01 | Add short soak test profile | 8e5d3e990c0cd3b6e02a544d08e4fc09d7a341dd | `cargo test --test bounded_memory_soak -- --test-threads=1 && cargo test runtime::soak::tests -- --test-threads=1` (pass) |
