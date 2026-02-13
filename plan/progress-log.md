@@ -42,3 +42,4 @@
 | 2026-02-13 | Phase 01 | Add `miette` diagnostics to operator-facing errors | 14d8eabf8d6270a265548fbf16bc0394490d249a | `cargo test --test operator_error_snapshot` (pass) |
 | 2026-02-13 | Phase 01 | Enforce spawn instrumentation wrapper | c10e04e83da5ed4fa2e951d5b6eb935dcf69bee3 | `cargo test --test spawn_instrumentation` (pass) |
 | 2026-02-13 | Phase 01 | Add property tests for ID/state invariants | 108d7689b369815e0a4636e9676aae72880748da | `cargo test --test id_state_invariants` (pass) |
+| 2026-02-13 | Phase 01 | Add actor overflow tests | 42d0c46802a69fd1502e12dfa51b1514e9d8694d | `cargo test --test actor_overflow -- --test-threads=1` (pass) |

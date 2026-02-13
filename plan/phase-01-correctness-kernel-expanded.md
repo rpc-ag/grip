@@ -218,7 +218,7 @@
 - [x] Ticket: Enforce spawn instrumentation wrapper — Deliverable: shared helper for `task_name` + `parent_id` spans — Verify: tracing integration test fails on missing fields. (done 2026-02-13, commit c10e04e83da5ed4fa2e951d5b6eb935dcf69bee3, tests: `cargo test --test spawn_instrumentation` pass)
 ### Testing & Quality
 - [x] Ticket: Add property tests for ID/state invariants — Deliverable: `proptest` suite (if already present) or deterministic table tests — Verify: repeatable CI run with fixed seed. (done 2026-02-13, commit 108d7689b369815e0a4636e9676aae72880748da, tests: `cargo test --test id_state_invariants` pass)
-- [ ] Ticket: Add actor overflow tests — Deliverable: harness that fills inboxes to capacity — Verify: no panic, explicit overflow errors, stable memory.
+- [x] Ticket: Add actor overflow tests — Deliverable: harness that fills inboxes to capacity — Verify: no panic, explicit overflow errors, stable memory. (done 2026-02-13, commit 42d0c46802a69fd1502e12dfa51b1514e9d8694d, tests: `cargo test --test actor_overflow -- --test-threads=1` pass)
 - [ ] Ticket: Add shutdown race tests — Deliverable: tests covering in-flight commands during shutdown — Verify: no deadlocks and expected cancellation outcomes.
 - [ ] Ticket: Add short soak test profile — Deliverable: CI-compatible bounded-memory soak target — Verify: queue depth plateau and no growth trend.
 
