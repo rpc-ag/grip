@@ -1,17 +1,19 @@
 use grip::runtime::task::spawn_task;
 use std::fmt::Debug;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id};
-use tracing::Subscriber;
+use tracing::{Instrument, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::registry::LookupSpan;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CapturedTaskSpan {
-    task_name: String,
-    parent_id: String,
+    task_name: Option<String>,
+    parent_id: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -30,17 +32,19 @@ where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
     fn on_new_span(&self, attrs: &Attributes<'_>, _id: &Id, _ctx: Context<'_, S>) {
+        if attrs.metadata().name() != "runtime_task" {
+            return;
+        }
+
         let mut visitor = TaskFieldVisitor::default();
         attrs.record(&mut visitor);
-        if let Some(task_name) = visitor.task_name {
-            self.records
-                .lock()
-                .expect("capture lock should not be poisoned")
-                .push(CapturedTaskSpan {
-                    task_name,
-                    parent_id: visitor.parent_id.unwrap_or_default(),
-                });
-        }
+        self.records
+            .lock()
+            .expect("capture lock should not be poisoned")
+            .push(CapturedTaskSpan {
+                task_name: visitor.task_name,
+                parent_id: visitor.parent_id,
+            });
     }
 }
 
@@ -69,6 +73,32 @@ impl Visit for TaskFieldVisitor {
     }
 }
 
+fn assert_runtime_task_fields(records: &[CapturedTaskSpan]) -> Result<(), String> {
+    for record in records {
+        if record
+            .task_name
+            .as_ref()
+            .map(|value| value.trim().is_empty())
+            .unwrap_or(true)
+        {
+            return Err("runtime_task span missing required `task_name` field".to_string());
+        }
+        if record
+            .parent_id
+            .as_ref()
+            .map(|value| value.trim().is_empty())
+            .unwrap_or(true)
+        {
+            return Err(format!(
+                "runtime_task span missing required `parent_id` field for task {:?}",
+                record.task_name
+            ));
+        }
+    }
+
+    Ok(())
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn spawn_wrapper_emits_root_parent_id_without_parent_span() {
     let capture = CaptureLayer::default();
@@ -86,9 +116,10 @@ async fn spawn_wrapper_emits_root_parent_id_without_parent_span() {
         .clone();
     let root_task = records
         .iter()
-        .find(|entry| entry.task_name == "root_task")
+        .find(|entry| entry.task_name.as_deref() == Some("root_task"))
         .expect("root_task span should be captured");
-    assert_eq!(root_task.parent_id, "root");
+    assert_eq!(root_task.parent_id.as_deref(), Some("root"));
+    assert_runtime_task_fields(&records).expect("runtime_task fields should be complete");
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -111,7 +142,67 @@ async fn spawn_wrapper_emits_non_root_parent_id_with_parent_span() {
         .clone();
     let child_task = records
         .iter()
-        .find(|entry| entry.task_name == "child_task")
+        .find(|entry| entry.task_name.as_deref() == Some("child_task"))
         .expect("child_task span should be captured");
-    assert_ne!(child_task.parent_id, "root");
+    assert_ne!(child_task.parent_id.as_deref(), Some("root"));
+    assert_runtime_task_fields(&records).expect("runtime_task fields should be complete");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn tracing_validator_rejects_runtime_task_missing_parent_id() {
+    let capture = CaptureLayer::default();
+    let records = capture.records();
+    let subscriber = tracing_subscriber::registry().with(capture);
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let broken: tokio::task::JoinHandle<()> = tokio::spawn(async {}.instrument(
+        tracing::info_span!("runtime_task", task_name = "broken_task"),
+    ));
+    broken.await.expect("task should finish");
+
+    let records = records
+        .lock()
+        .expect("capture lock should not be poisoned")
+        .clone();
+    let validation = assert_runtime_task_fields(&records).expect_err(
+        "validator should fail when runtime_task spans omit required parent_id metadata",
+    );
+    assert!(validation.contains("parent_id"));
+}
+
+fn collect_rs_files(root: &Path, out: &mut Vec<PathBuf>) {
+    let entries = fs::read_dir(root).expect("directory should be readable");
+    for entry in entries {
+        let entry = entry.expect("directory entry should be readable");
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rs_files(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn runtime_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
+    let mut rust_files = Vec::new();
+    collect_rs_files(Path::new("src/runtime"), &mut rust_files);
+
+    let offenders: Vec<String> = rust_files
+        .into_iter()
+        .filter(|path| path != Path::new("src/runtime/task.rs"))
+        .filter_map(|path| {
+            let content = fs::read_to_string(&path).expect("runtime source should be readable");
+            if content.contains("tokio::spawn(") {
+                Some(path.display().to_string())
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    assert!(
+        offenders.is_empty(),
+        "direct tokio::spawn usage is disallowed in runtime modules: {offenders:?}"
+    );
 }
