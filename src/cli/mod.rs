@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod validation;
 
 use clap::Parser;
 
