@@ -25,7 +25,7 @@
 - [x] User-facing runtime errors use `miette::Diagnostic` with remediation guidance.
 - [x] `grip status` includes a live `ratatui` view (requests/sec, recent requests, tunnel p99 latency).
 - [x] Feature profile scaffolding exists (`production`, `debug`, `chaos`, `introspection`) with explicit defaults (`production` default; others opt-in only).
-- [ ] `RED_LINES.md` is published and enforced in PR checklist.
+- [x] `RED_LINES.md` is published and enforced in PR checklist.
 
 ## Scope
 ### In scope
@@ -84,7 +84,7 @@
 - [x] CLI snapshot tests for `miette` output (error code + help text present). (done 2026-02-13, commit 5e91398bb6820834d72251b8b596a8434ccd26b1, tests: `cargo test` pass)
 - [x] Status UX tests for TUI widget rendering and non-TUI fallback behavior. (done 2026-02-13, commit 8149d6e2f63824d218355291e74c4806c1e0bec3, tests: `cargo test --test status_output` pass)
 - [x] Telemetry test ensuring spawned task spans include required metadata fields. (done 2026-02-13, commit 3b2ba958e1b6e1ed8a23a4a27c111256546dad5d, tests: `cargo test --test spawn_instrumentation` pass)
-- [ ] CI check verifies `RED_LINES.md` checklist gate is present for PR review templates/workflow.
+- [x] CI check verifies `RED_LINES.md` checklist gate is present for PR review templates/workflow. (done 2026-02-13, commit f7e41222509dbef0c65f9c334dc08a4e45b1becf, tests: `cargo test --test red_lines_enforcement` pass)
 
 ### Documentation
 - [ ] Add one-minute quickstart.

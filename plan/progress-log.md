@@ -21,3 +21,4 @@
 | 2026-02-13 | Phase 00 | CLI snapshot tests for `miette` output (error code + help text present) | 5e91398bb6820834d72251b8b596a8434ccd26b1 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Status UX tests for TUI widget rendering and non-TUI fallback behavior | 8149d6e2f63824d218355291e74c4806c1e0bec3 | `cargo test --test status_output` (pass) |
 | 2026-02-13 | Phase 00 | Telemetry test ensuring spawned task spans include required metadata fields | 3b2ba958e1b6e1ed8a23a4a27c111256546dad5d | `cargo test --test spawn_instrumentation` (pass) |
+| 2026-02-13 | Phase 00 | CI check verifies `RED_LINES.md` checklist gate is present for PR review templates/workflow | f7e41222509dbef0c65f9c334dc08a4e45b1becf | `cargo test --test red_lines_enforcement` (pass) |
