@@ -38,3 +38,9 @@ Mailbox profile precedence:
 1. Choose profile (`dev`, `default`, or `high-throughput`) and start the runtime.
 2. Confirm worker mailboxes use expected capacities from the table above.
 3. If a mailbox saturates, ensure operator diagnostics include the actor-specific overflow code.
+
+## Phase 02 Persistence Runbook Link
+
+For transport/persistence queue and backpressure operations, use:
+
+- `docs/persistence-queue-backpressure-table.md`
