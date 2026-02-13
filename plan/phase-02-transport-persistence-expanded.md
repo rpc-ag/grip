@@ -123,7 +123,7 @@
 ### Docs / Developer Experience
 - [x] Ticket: Write parity contract document — Deliverable: invariants and expected adapter behavior — Verify: referenced by conformance tests. (done 2026-02-13, commit 722d424a110c073aa3f9de38e8f0e965812336ec, tests: `cargo test --test transport_adapter_parity_conformance --test transport_adapter_conformance_compile -- --test-threads=1` pass)
 - [x] Ticket: Publish persistence queue/backpressure table — Deliverable: capacity and overflow policy matrix — Verify: linked from runbook. (done 2026-02-13, commit 0efa636d68317206ba8124ed1bd29621fdbc5b87, tests: `cargo test --test persistence_queue_backpressure_table_doc --test persistence_write_actor --test overload_response_mapping -- --test-threads=1` pass)
-- [ ] Ticket: Operator degraded-mode runbook — Deliverable: WS fallback and EMFILE handling guidance — Verify: staged incident drill completed.
+- [x] Ticket: Operator degraded-mode runbook — Deliverable: WS fallback and EMFILE handling guidance — Verify: staged incident drill completed. (done 2026-02-13, commit 004310d1ed90ec3cdc144537fb0562dda63d08b3, tests: `cargo test --test operator_degraded_mode_runbook_doc --test queue_capacity_runbook_doc --test packet_loss_chaos --test reconnect_storm_multi_client --test overload_response_mapping -- --test-threads=1` pass)
 
 ## 6) Dependencies
 - On earlier phases: requires Phase 01 actor runtime, typed errors, and shutdown primitives.
