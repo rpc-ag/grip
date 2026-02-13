@@ -1,0 +1,86 @@
+name: phase02-chaos-jobs
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chaos-ci:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Phase 02 chaos tests (CI)
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ci-artifacts/phase02-chaos
+
+          cargo test --test packet_loss_chaos -- --nocapture 2>&1 | tee ci-artifacts/phase02-chaos/ci-packet_loss_chaos.log
+          PACKET_LOSS_EXIT=${PIPESTATUS[0]}
+
+          cargo test --test reconnect_storm_multi_client -- --nocapture 2>&1 | tee ci-artifacts/phase02-chaos/ci-reconnect_storm_multi_client.log
+          RECONNECT_EXIT=${PIPESTATUS[0]}
+
+          if [ "$PACKET_LOSS_EXIT" -ne 0 ] || [ "$RECONNECT_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Phase 02 chaos traces on failure (CI)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase02-chaos-failure-traces-ci
+          path: ci-artifacts/phase02-chaos/
+          if-no-files-found: error
+          retention-days: 14
+
+  chaos-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Phase 02 chaos tests (nightly)
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ci-artifacts/phase02-chaos
+
+          cargo test --test packet_loss_chaos -- --nocapture 2>&1 | tee ci-artifacts/phase02-chaos/nightly-packet_loss_chaos.log
+          PACKET_LOSS_EXIT=${PIPESTATUS[0]}
+
+          cargo test --test reconnect_storm_multi_client -- --nocapture 2>&1 | tee ci-artifacts/phase02-chaos/nightly-reconnect_storm_multi_client.log
+          RECONNECT_EXIT=${PIPESTATUS[0]}
+
+          if [ "$PACKET_LOSS_EXIT" -ne 0 ] || [ "$RECONNECT_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Phase 02 chaos traces on failure (nightly)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase02-chaos-failure-traces-nightly
+          path: ci-artifacts/phase02-chaos/
+          if-no-files-found: error
+          retention-days: 14
