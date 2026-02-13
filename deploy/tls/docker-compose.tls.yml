@@ -1,0 +1,11 @@
+services:
+  edge-tls-proxy:
+    image: caddy:2.8-alpine
+    depends_on:
+      - grip-edge
+    ports:
+      - "8443:443"
+    volumes:
+      - ./deploy/tls/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/tls/certs:/certs:ro
+    restart: unless-stopped
