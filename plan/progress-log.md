@@ -12,3 +12,4 @@
 | 2026-02-13 | Phase 00 | Implement `ratatui` live status dashboard with fallback non-interactive output mode | 8149d6e2f63824d218355291e74c4806c1e0bec3 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Add span instrumentation wrapper for all `tokio::spawn` callsites with `task_name` and `parent_id` | 3b2ba958e1b6e1ed8a23a4a27c111256546dad5d | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Create `docs/adr/` structure and initial ADR index for core architecture choices | 2baff72ac036f4b36fa80b0f36a3e68fa50e0ed8 | `cargo test` (pass) |
+| 2026-02-13 | Phase 00 | Add root `RED_LINES.md` and CI/PR checklist hook for red-line enforcement | f7e41222509dbef0c65f9c334dc08a4e45b1becf | `cargo test` (pass) |

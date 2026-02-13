@@ -73,7 +73,7 @@
 - [x] Implement `ratatui` live status dashboard with fallback non-interactive output mode. (done 2026-02-13, commit 8149d6e2f63824d218355291e74c4806c1e0bec3, tests: `cargo test` pass)
 - [x] Add span instrumentation wrapper for all `tokio::spawn` callsites with `task_name` and `parent_id`. (done 2026-02-13, commit 3b2ba958e1b6e1ed8a23a4a27c111256546dad5d, tests: `cargo test` pass)
 - [x] Create `docs/adr/` structure and initial ADR index for core architecture choices. (done 2026-02-13, commit 2baff72ac036f4b36fa80b0f36a3e68fa50e0ed8, tests: `cargo test` pass)
-- [ ] Add root `RED_LINES.md` and CI/PR checklist hook for red-line enforcement.
+- [x] Add root `RED_LINES.md` and CI/PR checklist hook for red-line enforcement. (done 2026-02-13, commit f7e41222509dbef0c65f9c334dc08a4e45b1becf, tests: `cargo test` pass)
 - [ ] Add feature profile wiring (`production`, `debug`, `chaos`, `introspection`) with validation.
 
 ### Testing & Quality
