@@ -27,6 +27,15 @@ include login/http/tcp/status/logout with operator-focused help text.",
     arg_required_else_help = true
 )]
 pub struct Cli {
+    #[arg(
+        long,
+        global = true,
+        value_name = "PROFILE",
+        help = "Runtime profile (`production`, `debug`, `chaos`, `introspection`).",
+        long_help = "Runtime profile (`production`, `debug`, `chaos`, `introspection`). Resolution order: `--profile` > `GRIP_PROFILE` > config file > `production`."
+    )]
+    pub profile: Option<String>,
+
     #[command(subcommand)]
     pub command: commands::Command,
 }

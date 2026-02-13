@@ -16,6 +16,8 @@ fn root_help_lists_mvp_commands_and_exit_codes() {
         .stdout(contains("tcp"))
         .stdout(contains("status"))
         .stdout(contains("logout"))
+        .stdout(contains("--profile <PROFILE>"))
+        .stdout(contains("GRIP_PROFILE"))
         .stdout(contains("Exit codes:"))
         .stdout(contains("0 = success"))
         .stdout(contains("2 = usage/configuration error"))

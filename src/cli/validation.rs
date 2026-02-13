@@ -1,10 +1,12 @@
 use crate::cli::commands::Command;
 use crate::cli::Cli;
+use crate::profile::{resolve_profile, Profile, ProfileError};
 use miette::Diagnostic;
 use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidatedCli {
+    pub profile: Profile,
     pub command: ValidatedCommand,
 }
 
@@ -38,8 +40,11 @@ pub struct StatusConfig {
     pub live: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Error, Diagnostic)]
+#[derive(Debug, Error, Diagnostic)]
 pub enum CliValidationError {
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Profile(#[from] ProfileError),
     #[error("login token cannot be empty")]
     #[diagnostic(
         code(grip::cli::login_token_empty),
@@ -55,6 +60,8 @@ pub enum CliValidationError {
 }
 
 pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
+    let profile = resolve_profile(cli.profile.as_deref())?.profile;
+
     let command = match cli.command {
         Command::Login(login) => {
             let token = login.token.trim().to_string();
@@ -77,7 +84,7 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
         Command::Logout(_) => ValidatedCommand::Logout,
     };
 
-    Ok(ValidatedCli { command })
+    Ok(ValidatedCli { profile, command })
 }
 
 fn is_valid_http_path(path: &str) -> bool {
