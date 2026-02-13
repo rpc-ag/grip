@@ -215,6 +215,7 @@
 - [x] Ticket: Implement typestate session transitions — Deliverable: `Session<Handshaking|Active|Draining>` API — Verify: compile-fail/usage tests for invalid transitions. (done 2026-02-13, commit 3f021989d7f674e1799914e8ec17d4d0cf6b2032, tests: `cargo test --doc session && cargo test domain::session::tests` pass)
 
 - [x] Ticket: Add `miette` diagnostics to operator-facing errors — Deliverable: code/help enriched error reporting — Verify: snapshot tests on representative failures. (done 2026-02-13, commit 14d8eabf8d6270a265548fbf16bc0394490d249a, tests: `cargo test --test operator_error_snapshot` pass)
+- [x] Ticket: Enforce spawn instrumentation wrapper — Deliverable: shared helper for `task_name` + `parent_id` spans — Verify: tracing integration test fails on missing fields. (done 2026-02-13, commit c10e04e83da5ed4fa2e951d5b6eb935dcf69bee3, tests: `cargo test --test spawn_instrumentation` pass)
 ### Testing & Quality
 - [ ] Ticket: Add property tests for ID/state invariants — Deliverable: `proptest` suite (if already present) or deterministic table tests — Verify: repeatable CI run with fixed seed.
 - [ ] Ticket: Add actor overflow tests — Deliverable: harness that fills inboxes to capacity — Verify: no panic, explicit overflow errors, stable memory.
