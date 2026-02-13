@@ -13,4 +13,9 @@ fn rust_house_gates_workflow_enforces_fmt_clippy_and_test_jobs() {
     assert!(workflow.contains("cargo fmt --all -- --check"));
     assert!(workflow.contains("cargo clippy --all-targets --all-features -- -D warnings"));
     assert!(workflow.contains("cargo test --all-targets"));
+    assert!(workflow.contains("ci-artifacts/shutdown_coordinator.log"));
+    assert!(workflow.contains("ci-artifacts/actor_overflow.log"));
+    assert!(workflow.contains("actions/upload-artifact@v4"));
+    assert!(workflow.contains("if: failure()"));
+    assert!(workflow.contains("phase01-shutdown-overflow-traces"));
 }

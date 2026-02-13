@@ -46,5 +46,29 @@ jobs:
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: cargo test
-        run: cargo test --all-targets
+      - name: Run shutdown and overflow trace tests
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ci-artifacts
+
+          cargo test --test shutdown_coordinator -- --nocapture 2>&1 | tee ci-artifacts/shutdown_coordinator.log
+          SHUTDOWN_EXIT=${PIPESTATUS[0]}
+
+          cargo test --test actor_overflow -- --nocapture 2>&1 | tee ci-artifacts/actor_overflow.log
+          OVERFLOW_EXIT=${PIPESTATUS[0]}
+
+          cargo test --all-targets
+          ALL_TESTS_EXIT=$?
+
+          if [ "$SHUTDOWN_EXIT" -ne 0 ] || [ "$OVERFLOW_EXIT" -ne 0 ] || [ "$ALL_TESTS_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload shutdown/overflow trace artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase01-shutdown-overflow-traces
+          path: ci-artifacts/
+          if-no-files-found: error
