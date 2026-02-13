@@ -19,3 +19,12 @@ Operator-facing command failures are modeled with typed diagnostics.
 - `grip::runtime::operator_failure`
 
 These codes are stable machine-readable identifiers intended for operator workflows and automation.
+
+## Snapshot verification
+
+`tests/cli_miette_snapshot.rs` snapshots the rendered `miette` stderr text for current
+CLI validation failures and asserts the presence of:
+
+- stable diagnostic `code`
+- remediation `help` text
+- concise root-cause text
