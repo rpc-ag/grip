@@ -25,7 +25,7 @@ Unknown profile names are rejected at startup with an actionable diagnostic.
 | Profile | Default/opt-in | Intended runtime behavior |
 |---|---|---|
 | `production` | Default | Safe baseline for normal runs. Non-interactive `grip status` output remains default; live dashboard is explicit via `--live`. |
-| `debug` | Opt-in | Developer-focused mode for local diagnosis and richer troubleshooting workflows. Runtime console/extra debug instrumentation are enabled only in explicit debug or explicit opt-in workflows. |
+| `debug` | Opt-in | Developer-focused mode for local diagnosis and richer troubleshooting workflows. Runtime console/extra debug instrumentation are enabled only in explicit debug or explicit opt-in workflows (`GRIP_ENABLE_TOKIO_CONSOLE=1`). |
 | `chaos` | Opt-in | Controlled fault-injection profile used only for resilience testing. Must be explicitly selected and never activated implicitly. |
 | `introspection` | Opt-in | Extra introspection/inspection surfaces for deep analysis. Intended to run with strict bounds so core transport remains non-blocking. |
 
@@ -34,6 +34,8 @@ Unknown profile names are rejected at startup with an actionable diagnostic.
 Phase 00 guarantees profile parsing/validation and strict precedence enforcement.
 
 Per-profile advanced runtime controls are staged incrementally in later phases, but the profile contract and operator expectations above are already fixed and documented for consistent behavior.
+
+Async runtime debug workflow: `docs/async-debug-profile-runbook.md`.
 
 ## Quick examples
 

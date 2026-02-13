@@ -1,5 +1,7 @@
 use axum::routing::get;
 use grip::control_api::{self, SeedToken};
+use grip::profile::resolve_profile;
+use grip::runtime::async_debug::init_async_debug_console;
 use grip::runtime::task::spawn_task;
 
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8787";
@@ -9,6 +11,18 @@ const DEFAULT_SEED_TOKEN: &str = "dev-token";
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = EdgeConfig::from_env();
+    let resolved_profile = resolve_profile(None)?;
+    let async_debug_console = init_async_debug_console(resolved_profile.profile);
+
+    if async_debug_console.enabled {
+        let source = async_debug_console
+            .source
+            .map(|value| value.as_str())
+            .unwrap_or("unknown");
+        eprintln!(
+            "tokio-console runtime diagnostics enabled (source={source}); attach with `tokio-console`."
+        );
+    }
 
     let state = control_api::ControlApiState::with_seed_tokens([SeedToken {
         owner_id: config.seed_owner_id,
