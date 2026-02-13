@@ -233,7 +233,7 @@
 ### Docs / Developer Experience
 - [x] Ticket: Author actor ownership ADR — Deliverable: architecture doc with ownership and lock rules — Verify: reviewed and linked from phase index. (done 2026-02-13, commit 269d2af02baa14d83d479c9d0ab9dba81e898832, tests: `cargo test --test actor_ownership_adr -- --test-threads=1 && cargo test --test adr_structure -- --test-threads=1 && cargo test --test adr_authoring_guide -- --test-threads=1` pass)
 - [x] Ticket: Publish queue capacity table — Deliverable: per-actor capacity + overflow behavior matrix — Verify: operator runbook includes table. (done 2026-02-13, commit 83787f024a87b8f00b917abaf9e14f074e4e793a, tests: `cargo test --test queue_capacity_runbook_doc -- --test-threads=1 && cargo test --test mailbox_capacity_profile_config -- --test-threads=1` pass)
-- [ ] Ticket: Document shutdown runbook — Deliverable: step-by-step operator actions for graceful/forced stop — Verify: dry-run performed in staging.
+- [x] Ticket: Document shutdown runbook — Deliverable: step-by-step operator actions for graceful/forced stop — Verify: dry-run performed in staging. (done 2026-02-13, commit 33a117dab9edcbf149d28b19e5a3b53f70d561f1, tests: `cargo test --test shutdown_runbook_doc -- --test-threads=1 && cargo test --test shutdown_coordinator -- --test-threads=1` pass)
 
 ## 6) Dependencies
 - On earlier phases: none; this is the base.
