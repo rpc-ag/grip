@@ -1,0 +1,51 @@
+use axum::routing::get;
+use grip::control_api::{self, SeedToken};
+
+const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8787";
+const DEFAULT_SEED_OWNER_ID: &str = "dev-owner";
+const DEFAULT_SEED_TOKEN: &str = "dev-token";
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let config = EdgeConfig::from_env();
+
+    let state = control_api::ControlApiState::with_seed_tokens([SeedToken {
+        owner_id: config.seed_owner_id,
+        token: config.seed_token,
+    }]);
+    let app = control_api::router(state).route("/healthz", get(healthz));
+
+    let listener = tokio::net::TcpListener::bind(&config.listen_addr).await?;
+    println!("grip-edge listening on {}", config.listen_addr);
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn healthz() -> &'static str {
+    "ok"
+}
+
+#[derive(Debug, Clone)]
+struct EdgeConfig {
+    listen_addr: String,
+    seed_owner_id: String,
+    seed_token: String,
+}
+
+impl EdgeConfig {
+    fn from_env() -> Self {
+        Self {
+            listen_addr: env_or_default("GRIP_EDGE_LISTEN_ADDR", DEFAULT_LISTEN_ADDR),
+            seed_owner_id: env_or_default("GRIP_SEED_OWNER_ID", DEFAULT_SEED_OWNER_ID),
+            seed_token: env_or_default("GRIP_SEED_TOKEN", DEFAULT_SEED_TOKEN),
+        }
+    }
+}
+
+fn env_or_default(key: &str, default: &str) -> String {
+    std::env::var(key)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| default.to_string())
+}
