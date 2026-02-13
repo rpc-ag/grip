@@ -77,7 +77,7 @@
 - [x] Add feature profile wiring (`production`, `debug`, `chaos`, `introspection`) with validation. (done 2026-02-13, commit d100a45128b3eb7d246bc0672b386d11a3e6b682, tests: `cargo test` pass)
 
 ### Testing & Quality
-- [ ] E2E quickstart test: create tunnel and verify public-to-local HTTP flow.
+- [x] E2E quickstart test: create tunnel and verify public-to-local HTTP flow. (done 2026-02-13, commit ecefc33e204976e555efd746270d81f744f702f7, tests: `cargo test` pass)
 - [ ] Auth tests for invalid token, revoked token, and expired token behavior.
 - [ ] Reconnect storm smoke test with bounded retry assertions.
 - [ ] API contract tests for lifecycle endpoints.

@@ -14,3 +14,4 @@
 | 2026-02-13 | Phase 00 | Create `docs/adr/` structure and initial ADR index for core architecture choices | 2baff72ac036f4b36fa80b0f36a3e68fa50e0ed8 | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Add root `RED_LINES.md` and CI/PR checklist hook for red-line enforcement | f7e41222509dbef0c65f9c334dc08a4e45b1becf | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Add feature profile wiring (`production`, `debug`, `chaos`, `introspection`) with validation | d100a45128b3eb7d246bc0672b386d11a3e6b682 | `cargo test` (pass) |
+| 2026-02-13 | Phase 00 | E2E quickstart test: create tunnel and verify public-to-local HTTP flow | ecefc33e204976e555efd746270d81f744f702f7 | `cargo test` (pass) |
