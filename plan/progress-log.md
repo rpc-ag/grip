@@ -24,3 +24,4 @@
 | 2026-02-13 | Phase 00 | CI check verifies `RED_LINES.md` checklist gate is present for PR review templates/workflow | f7e41222509dbef0c65f9c334dc08a4e45b1becf | `cargo test --test red_lines_enforcement` (pass) |
 | 2026-02-13 | Phase 00 | Add one-minute quickstart | 023e4b2430d73f333ad681cf899b1832e4df516b | `cargo test` (pass) |
 | 2026-02-13 | Phase 00 | Add self-host deployment guide | 56c3e08ed1fb28a85c99e7303571248bae930dba | `cargo test` (pass) |
+| 2026-02-13 | Phase 00 | Add troubleshooting matrix (DNS/TLS/auth/connectivity) | b6927ea65f7c361976e2a9bd097960eca3f61767 | `cargo test --test troubleshooting_matrix_doc` (pass) |
