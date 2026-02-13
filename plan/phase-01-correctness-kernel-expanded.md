@@ -214,6 +214,7 @@
 - [x] Ticket: Build shutdown coordinator — Deliverable: cancellation fanout + deadline-bounded drain + summary event — Verify: normal and forced timeout integration tests. (done 2026-02-13, commit 75b5f7593370a03f1bb04012d0d0220a31dc5b44, tests: `cargo test --test shutdown_coordinator` pass)
 - [x] Ticket: Implement typestate session transitions — Deliverable: `Session<Handshaking|Active|Draining>` API — Verify: compile-fail/usage tests for invalid transitions. (done 2026-02-13, commit 3f021989d7f674e1799914e8ec17d4d0cf6b2032, tests: `cargo test --doc session && cargo test domain::session::tests` pass)
 
+- [x] Ticket: Add `miette` diagnostics to operator-facing errors — Deliverable: code/help enriched error reporting — Verify: snapshot tests on representative failures. (done 2026-02-13, commit 14d8eabf8d6270a265548fbf16bc0394490d249a, tests: `cargo test --test operator_error_snapshot` pass)
 ### Testing & Quality
 - [ ] Ticket: Add property tests for ID/state invariants — Deliverable: `proptest` suite (if already present) or deterministic table tests — Verify: repeatable CI run with fixed seed.
 - [ ] Ticket: Add actor overflow tests — Deliverable: harness that fills inboxes to capacity — Verify: no panic, explicit overflow errors, stable memory.

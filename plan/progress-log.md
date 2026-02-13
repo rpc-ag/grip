@@ -39,3 +39,4 @@
 | 2026-02-13 | Phase 01 | Add bounded queue/backpressure policy | 70d2d81b9de88920f04212430202cad66961e631 | `cargo test --test actor_overflow` (pass) |
 | 2026-02-13 | Phase 01 | Build shutdown coordinator | 75b5f7593370a03f1bb04012d0d0220a31dc5b44 | `cargo test --test shutdown_coordinator` (pass) |
 | 2026-02-13 | Phase 01 | Implement typestate session transitions | 3f021989d7f674e1799914e8ec17d4d0cf6b2032 | `cargo test --doc session && cargo test domain::session::tests` (pass) |
+| 2026-02-13 | Phase 01 | Add `miette` diagnostics to operator-facing errors | 14d8eabf8d6270a265548fbf16bc0394490d249a | `cargo test --test operator_error_snapshot` (pass) |
