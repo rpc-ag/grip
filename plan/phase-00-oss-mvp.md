@@ -21,10 +21,10 @@
 - [ ] Endpoint strategy documented: default wildcard domain + custom domain path.
 - [ ] TLS strategy documented and runnable in dev/staging (self-signed or proxy-terminated).
 - [ ] Quickstart and troubleshooting docs validated by a clean-machine test.
-- [ ] CLI argument parsing is implemented with `clap` derive and explicit profile selection precedence (`--profile` > `GRIP_PROFILE` > config file > `production`).
+- [x] CLI argument parsing is implemented with `clap` derive and explicit profile selection precedence (`--profile` > `GRIP_PROFILE` > config file > `production`).
 - [ ] User-facing runtime errors use `miette::Diagnostic` with remediation guidance.
 - [ ] `grip status` includes a live `ratatui` view (requests/sec, recent requests, tunnel p99 latency).
-- [ ] Feature profile scaffolding exists (`production`, `debug`, `chaos`, `introspection`) with explicit defaults (`production` default; others opt-in only).
+- [x] Feature profile scaffolding exists (`production`, `debug`, `chaos`, `introspection`) with explicit defaults (`production` default; others opt-in only).
 - [ ] `RED_LINES.md` is published and enforced in PR checklist.
 
 ## Scope
@@ -74,7 +74,7 @@
 - [x] Add span instrumentation wrapper for all `tokio::spawn` callsites with `task_name` and `parent_id`. (done 2026-02-13, commit 3b2ba958e1b6e1ed8a23a4a27c111256546dad5d, tests: `cargo test` pass)
 - [x] Create `docs/adr/` structure and initial ADR index for core architecture choices. (done 2026-02-13, commit 2baff72ac036f4b36fa80b0f36a3e68fa50e0ed8, tests: `cargo test` pass)
 - [x] Add root `RED_LINES.md` and CI/PR checklist hook for red-line enforcement. (done 2026-02-13, commit f7e41222509dbef0c65f9c334dc08a4e45b1becf, tests: `cargo test` pass)
-- [ ] Add feature profile wiring (`production`, `debug`, `chaos`, `introspection`) with validation.
+- [x] Add feature profile wiring (`production`, `debug`, `chaos`, `introspection`) with validation. (done 2026-02-13, commit d100a45128b3eb7d246bc0672b386d11a3e6b682, tests: `cargo test` pass)
 
 ### Testing & Quality
 - [ ] E2E quickstart test: create tunnel and verify public-to-local HTTP flow.
