@@ -92,7 +92,7 @@
 ## 5) Work breakdown into tickets
 ### Engineering
 - [x] Ticket: Implement reflection cache with TTL/cap — Deliverable: bounded cache module with eviction policy — Verify: deterministic eviction/expiry tests. (done 2026-02-13, commit 2646d5703fe9b070ab86e774dad146fbdc721221, tests: `cargo test --test reflection_cache --test reflection_cache_doc -- --test-threads=1` pass)
-- [ ] Ticket: Build typed decode pipeline — Deliverable: `DecodedFrame` + `DecodeErrorClass` flow — Verify: integration tests for valid/malformed/oversized frames.
+- [x] Ticket: Build typed decode pipeline — Deliverable: `DecodedFrame` + `DecodeErrorClass` flow — Verify: integration tests for valid/malformed/oversized frames. (done 2026-02-14, commit 08cbcb6f8174a0d03697e1fa6934d51d3aec125d, tests: `cargo test --test typed_decode_pipeline --test typed_decode_pipeline_doc -- --test-threads=1` pass)
 - [ ] Ticket: Add timeout/cancellation guards — Deliverable: bounded introspection execution path — Verify: timeout behavior tests and cancellation propagation checks.
 - [ ] Ticket: Instrument tracing across critical boundaries — Deliverable: span coverage on transport/decode/persistence/replay — Verify: trace integration test asserts expected span fields.
 - [ ] Ticket: Implement metrics schema and emitters — Deliverable: centralized metric definitions + exporters — Verify: metric snapshot tests and staging dashboard validation.
