@@ -31,7 +31,7 @@
 - [x] Metrics/tracing schema is versioned and documented.
 - [ ] Property tests and fuzz targets are wired into CI/nightly with ownership and triage process.
 - [ ] Release gate report is generated and reviewed by engineering + ops.
-- [ ] `tracing-subscriber` profile split is implemented (prod JSON, local pretty).
+- [x] `tracing-subscriber` profile split is implemented (prod JSON, local pretty).
 - [ ] `console-subscriber`/`tokio-console` is available for local actor/task debugging.
 - [ ] `bolero` scenarios cover stateful protocol/property fuzz paths.
 
@@ -97,7 +97,7 @@
 - [x] Ticket: Instrument tracing across critical boundaries — Deliverable: span coverage on transport/decode/persistence/replay — Verify: trace integration test asserts expected span fields. (done 2026-02-14, commit 047981f0ca4dce3344bea34f593037bd597a057a, tests: `cargo test --test tracing_boundary_spans --test tracing_boundary_spans_doc -- --test-threads=1` pass)
 - [x] Ticket: Implement metrics schema and emitters — Deliverable: centralized metric definitions + exporters — Verify: metric snapshot tests and staging dashboard validation. (done 2026-02-14, commit 915d6c1782cbcf20a5ec4f4f384ecebb958debda, tests: `cargo test --test metrics_schema_snapshot --test introspection_metrics_schema_exporter_doc --test transport_persistence_metrics_exporter -- --test-threads=1` pass)
 - [x] Ticket: Version observability schema — Deliverable: schema version field + migration notes — Verify: compatibility tests for old/new dashboards. (done 2026-02-14, commit ea4122c3e69804aff4a424a7bf49391bdcaea90b, tests: `cargo test --test metrics_schema_snapshot --test metrics_dashboard_compatibility --test introspection_metrics_schema_exporter_doc -- --test-threads=1` pass)
-- [ ] Ticket: Add env-aware tracing subscriber stack — Deliverable: prod JSON/local pretty/debug console profiles — Verify: integration tests assert expected format/layers.
+- [x] Ticket: Add env-aware tracing subscriber stack — Deliverable: prod JSON/local pretty/debug console profiles — Verify: integration tests assert expected format/layers. (done 2026-02-14, commit c82f6c11a8e5dc5f6ba56412eab7d699a9fd04cc, tests: `cargo test --test tracing_subscriber_profiles --test tracing_subscriber_profiles_doc --test async_debug_profile_tooling -- --test-threads=1 && cargo check --bin grip-edge` pass)
 - [ ] Ticket: Enforce spawn span contract — Deliverable: runtime helper that injects `task_name` + `parent_id` — Verify: trace assertions fail on missing fields.
 
 ### Testing & Quality
