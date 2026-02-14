@@ -81,3 +81,4 @@
 | 2026-02-13 | Phase 03 | Implement reflection cache with TTL/cap | 2646d5703fe9b070ab86e774dad146fbdc721221 | `cargo test --test reflection_cache --test reflection_cache_doc -- --test-threads=1` (pass) |
 | 2026-02-14 | Phase 03 | Build typed decode pipeline | 08cbcb6f8174a0d03697e1fa6934d51d3aec125d | `cargo test --test typed_decode_pipeline --test typed_decode_pipeline_doc -- --test-threads=1` (pass) |
 | 2026-02-14 | Phase 03 | Add timeout/cancellation guards | acca4f472e8c2860ab10a948e39831c85602410a | `cargo test --test introspection_execution_guards --test introspection_execution_guards_doc -- --test-threads=1` (pass) |
+| 2026-02-14 | Phase 03 | Instrument tracing across critical boundaries | 047981f0ca4dce3344bea34f593037bd597a057a | `cargo test --test tracing_boundary_spans --test tracing_boundary_spans_doc -- --test-threads=1` (pass) |
