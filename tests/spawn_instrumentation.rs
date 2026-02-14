@@ -209,9 +209,9 @@ fn collect_rs_files(root: &Path, out: &mut Vec<PathBuf>) {
 }
 
 #[test]
-fn runtime_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
+fn phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
     let mut rust_files = Vec::new();
-    collect_rs_files(Path::new("src/runtime"), &mut rust_files);
+    collect_rs_files(Path::new("src"), &mut rust_files);
 
     let offenders: Vec<String> = rust_files
         .into_iter()
@@ -228,7 +228,7 @@ fn runtime_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
 
     assert!(
         offenders.is_empty(),
-        "direct tokio::spawn usage is disallowed in runtime modules: {offenders:?}"
+        "direct tokio::spawn usage is disallowed in phase-owned modules: {offenders:?}"
     );
 }
 

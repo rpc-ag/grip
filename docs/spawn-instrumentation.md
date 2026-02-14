@@ -16,15 +16,19 @@ All runtime task spawning uses a shared wrapper:
 ## Policy
 
 - Direct `tokio::spawn` use is reserved for the wrapper implementation.
-- Runtime callsites use `spawn_task` so span metadata is consistent.
+- Phase-owned callsites use `spawn_task` so span metadata is consistent.
 
-## Phase 02 enforcement
+## Phase 03 enforcement
 
 - Persistence workers are spawned through the same helper:
   - `persistence_write_actor`
   - `persistence_replay_stream`
-- Transport and persistence modules must not call `tokio::spawn` directly.
-- Trace tests assert both `task_name` and `parent_id` for captured `runtime_task` spans.
+- Service and runtime tasks are spawned through the same helper:
+  - `edge_http_server`
+- Direct `tokio::spawn` in `src/` is disallowed outside `src/runtime/task.rs`.
+- Trace assertions intentionally fail when required metadata is missing:
+  - `tracing_validator_rejects_runtime_task_missing_parent_id`
+  - `tracing_validator_rejects_runtime_task_missing_task_name`
 
 Suggested command:
 
