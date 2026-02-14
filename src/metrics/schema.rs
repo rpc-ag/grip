@@ -13,9 +13,12 @@ impl MetricType {
     }
 }
 
+pub const OBSERVABILITY_SCHEMA_VERSION: u64 = 1;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MetricKey {
     MetricsExporterUp,
+    ObservabilitySchemaVersion,
     TransportQuicConnectTotal,
     TransportQuicSendTotal,
     TransportQuicRecvTotal,
@@ -46,6 +49,12 @@ pub const METRIC_DESCRIPTORS: &[MetricDescriptor] = &[
         key: MetricKey::MetricsExporterUp,
         name: "grip_metrics_exporter_up",
         help: "Runtime metrics exporter health.",
+        metric_type: MetricType::Gauge,
+    },
+    MetricDescriptor {
+        key: MetricKey::ObservabilitySchemaVersion,
+        name: "grip_observability_schema_version",
+        help: "Version of the exported observability metrics schema.",
         metric_type: MetricType::Gauge,
     },
     MetricDescriptor {

@@ -1,6 +1,6 @@
 pub mod schema;
 
-use crate::metrics::schema::{MetricKey, METRIC_DESCRIPTORS};
+use crate::metrics::schema::{MetricKey, METRIC_DESCRIPTORS, OBSERVABILITY_SCHEMA_VERSION};
 use axum::http::header;
 use axum::response::IntoResponse;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -122,6 +122,7 @@ impl RuntimeMetrics {
     fn value_for(&self, key: MetricKey) -> u64 {
         match key {
             MetricKey::MetricsExporterUp => 1,
+            MetricKey::ObservabilitySchemaVersion => OBSERVABILITY_SCHEMA_VERSION,
             MetricKey::TransportQuicConnectTotal => {
                 self.transport_quic_connect_total.load(Ordering::Relaxed)
             }

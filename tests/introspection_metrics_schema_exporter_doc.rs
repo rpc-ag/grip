@@ -15,8 +15,12 @@ fn introspection_metrics_schema_exporter_doc_covers_snapshot_and_staging_validat
     assert!(doc.contains("grip_decode_error_unsupported_version_total"));
     assert!(doc.contains("grip_decode_error_limit_exceeded_total"));
     assert!(doc.contains("grip_decode_error_internal_total"));
+    assert!(doc.contains("grip_observability_schema_version"));
     assert!(doc.contains("metrics_schema_snapshot_matches_centralized_descriptor_contract"));
     assert!(doc.contains("metrics_emitters_record_decode_success_and_classed_errors"));
+    assert!(doc.contains("old_dashboards_keep_working_with_existing_metric_queries"));
+    assert!(doc.contains("new_dashboards_can_read_observability_schema_version"));
+    assert!(doc.contains("treat a missing `grip_observability_schema_version` metric as schema"));
     assert!(doc.contains("staging"));
     assert!(doc.contains("curl -s http://<staging-edge-host>:8787/metrics"));
 }
