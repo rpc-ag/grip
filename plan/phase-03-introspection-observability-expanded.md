@@ -28,7 +28,7 @@
 ### Definition of Done
 - [ ] Introspection path has queue/concurrency/timeouts with deterministic overload/failure behavior.
 - [ ] Structured logs are JSON and include correlation fields while redacting sensitive data.
-- [ ] Metrics/tracing schema is versioned and documented.
+- [x] Metrics/tracing schema is versioned and documented.
 - [ ] Property tests and fuzz targets are wired into CI/nightly with ownership and triage process.
 - [ ] Release gate report is generated and reviewed by engineering + ops.
 - [ ] `tracing-subscriber` profile split is implemented (prod JSON, local pretty).
@@ -96,7 +96,7 @@
 - [x] Ticket: Add timeout/cancellation guards — Deliverable: bounded introspection execution path — Verify: timeout behavior tests and cancellation propagation checks. (done 2026-02-14, commit acca4f472e8c2860ab10a948e39831c85602410a, tests: `cargo test --test introspection_execution_guards --test introspection_execution_guards_doc -- --test-threads=1` pass)
 - [x] Ticket: Instrument tracing across critical boundaries — Deliverable: span coverage on transport/decode/persistence/replay — Verify: trace integration test asserts expected span fields. (done 2026-02-14, commit 047981f0ca4dce3344bea34f593037bd597a057a, tests: `cargo test --test tracing_boundary_spans --test tracing_boundary_spans_doc -- --test-threads=1` pass)
 - [x] Ticket: Implement metrics schema and emitters — Deliverable: centralized metric definitions + exporters — Verify: metric snapshot tests and staging dashboard validation. (done 2026-02-14, commit 915d6c1782cbcf20a5ec4f4f384ecebb958debda, tests: `cargo test --test metrics_schema_snapshot --test introspection_metrics_schema_exporter_doc --test transport_persistence_metrics_exporter -- --test-threads=1` pass)
-- [ ] Ticket: Version observability schema — Deliverable: schema version field + migration notes — Verify: compatibility tests for old/new dashboards.
+- [x] Ticket: Version observability schema — Deliverable: schema version field + migration notes — Verify: compatibility tests for old/new dashboards. (done 2026-02-14, commit ea4122c3e69804aff4a424a7bf49391bdcaea90b, tests: `cargo test --test metrics_schema_snapshot --test metrics_dashboard_compatibility --test introspection_metrics_schema_exporter_doc -- --test-threads=1` pass)
 - [ ] Ticket: Add env-aware tracing subscriber stack — Deliverable: prod JSON/local pretty/debug console profiles — Verify: integration tests assert expected format/layers.
 - [ ] Ticket: Enforce spawn span contract — Deliverable: runtime helper that injects `task_name` + `parent_id` — Verify: trace assertions fail on missing fields.
 
