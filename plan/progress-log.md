@@ -80,3 +80,4 @@
 | 2026-02-13 | Phase 02 | Operator degraded-mode runbook | 004310d1ed90ec3cdc144537fb0562dda63d08b3 | `cargo test --test operator_degraded_mode_runbook_doc --test queue_capacity_runbook_doc --test packet_loss_chaos --test reconnect_storm_multi_client --test overload_response_mapping -- --test-threads=1` (pass) |
 | 2026-02-13 | Phase 03 | Implement reflection cache with TTL/cap | 2646d5703fe9b070ab86e774dad146fbdc721221 | `cargo test --test reflection_cache --test reflection_cache_doc -- --test-threads=1` (pass) |
 | 2026-02-14 | Phase 03 | Build typed decode pipeline | 08cbcb6f8174a0d03697e1fa6934d51d3aec125d | `cargo test --test typed_decode_pipeline --test typed_decode_pipeline_doc -- --test-threads=1` (pass) |
+| 2026-02-14 | Phase 03 | Add timeout/cancellation guards | acca4f472e8c2860ab10a948e39831c85602410a | `cargo test --test introspection_execution_guards --test introspection_execution_guards_doc -- --test-threads=1` (pass) |
