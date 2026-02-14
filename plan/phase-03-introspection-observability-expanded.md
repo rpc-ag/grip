@@ -101,7 +101,7 @@
 - [x] Ticket: Enforce spawn span contract — Deliverable: runtime helper that injects `task_name` + `parent_id` — Verify: trace assertions fail on missing fields. (done 2026-02-14, commit 12684f911d24848b39d6ea86cf6b8c7bf76e56fb, tests: `cargo test --test spawn_instrumentation --test spawn_instrumentation_doc -- --test-threads=1` pass)
 
 ### Testing & Quality
-- [ ] Ticket: Add property tests for protocol/state invariants — Deliverable: `proptest` suites with fixed CI seeds — Verify: deterministic CI pass and nightly randomized coverage.
+- [x] Ticket: Add property tests for protocol/state invariants — Deliverable: `proptest` suites with fixed CI seeds — Verify: deterministic CI pass and nightly randomized coverage. (done 2026-02-14, commit 851f9b638a296489ea14acd1c52b5e78d6a28b9f, tests: `PROPTEST_RNG_ALGORITHM=cc PROPTEST_RNG_SEED=20260214 PROPTEST_CASES=256 cargo test --test protocol_state_invariants_proptest --test protocol_state_invariants_proptest_doc -- --test-threads=1 && env -u PROPTEST_RNG_SEED PROPTEST_RNG_ALGORITHM=cc PROPTEST_CASES=2048 cargo test --test protocol_state_invariants_proptest -- --test-threads=1` pass)
 - [ ] Ticket: Add parser fuzz targets — Deliverable: `cargo fuzz` targets for packet parsing and archived payload access — Verify: nightly fuzz run with saved crashing inputs.
 - [ ] Ticket: Add degradation-path integration tests — Deliverable: introspection failure isolation tests — Verify: data-plane continues while degradation signal is emitted.
 - [ ] Ticket: Add load tests for budget gates — Deliverable: reproducible load scenario scripts — Verify: generated p99 latency + memory budget report.
