@@ -9,6 +9,7 @@ use crate::transport::buffer_pool::{
 };
 use crate::transport::profile::{TransportProfile, TransportProfileSettings};
 use std::collections::{BTreeSet, VecDeque};
+use tracing::{info_span, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WsConnectionState {
@@ -130,6 +131,18 @@ impl TransportAdapter for WsTransportAdapter {
 
     fn connect<'a>(&'a mut self, target: TransportTarget) -> TransportResultFuture<'a, ()> {
         Box::pin(async move {
+            let parent_id = current_parent_id();
+            let authority = target.authority.clone();
+            let _span = info_span!(
+                "transport_boundary",
+                boundary = "transport",
+                component = "ws_adapter",
+                operation = "connect",
+                authority = %authority,
+                parent_id = %parent_id
+            )
+            .entered();
+
             if let Some(current) = &self.connected_authority {
                 return Err(TransportAdapterError::AlreadyConnected(current.clone()));
             }
@@ -147,6 +160,18 @@ impl TransportAdapter for WsTransportAdapter {
 
     fn send<'a>(&'a mut self, frame: TransportFrame) -> TransportResultFuture<'a, ()> {
         Box::pin(async move {
+            let parent_id = current_parent_id();
+            let _span = info_span!(
+                "transport_boundary",
+                boundary = "transport",
+                component = "ws_adapter",
+                operation = "send",
+                stream_id = frame.stream_id,
+                payload_len = frame.payload.len(),
+                parent_id = %parent_id
+            )
+            .entered();
+
             if self.closed {
                 return Err(TransportAdapterError::Closed);
             }
@@ -171,6 +196,17 @@ impl TransportAdapter for WsTransportAdapter {
 
     fn recv<'a>(&'a mut self) -> TransportResultFuture<'a, TransportEvent> {
         Box::pin(async move {
+            let parent_id = current_parent_id();
+            let _span = info_span!(
+                "transport_boundary",
+                boundary = "transport",
+                component = "ws_adapter",
+                operation = "recv",
+                queued_events = self.pending_events.len(),
+                parent_id = %parent_id
+            )
+            .entered();
+
             let queued = self
                 .pending_events
                 .pop_front()
@@ -189,6 +225,17 @@ impl TransportAdapter for WsTransportAdapter {
 
     fn close<'a>(&'a mut self, reason: CloseReason) -> TransportResultFuture<'a, ()> {
         Box::pin(async move {
+            let parent_id = current_parent_id();
+            let _span = info_span!(
+                "transport_boundary",
+                boundary = "transport",
+                component = "ws_adapter",
+                operation = "close",
+                reason = ?reason,
+                parent_id = %parent_id
+            )
+            .entered();
+
             if self.closed {
                 return Err(TransportAdapterError::Closed);
             }
@@ -203,4 +250,11 @@ impl TransportAdapter for WsTransportAdapter {
             Ok(())
         })
     }
+}
+
+fn current_parent_id() -> String {
+    Span::current()
+        .id()
+        .map(|id| format!("{id:?}"))
+        .unwrap_or_else(|| "root".to_string())
 }

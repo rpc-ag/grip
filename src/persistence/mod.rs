@@ -7,6 +7,7 @@ use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout, Instant};
+use tracing::{info_span, Instrument, Span};
 
 pub const DEFAULT_WRITE_QUEUE_CAPACITY: usize = 1024;
 pub const DEFAULT_REPLAY_MAX_ITEMS: usize = 256;
@@ -348,6 +349,17 @@ impl PersistenceWriteActor {
             oneshot::Sender<Result<CommitReceipt, PersistenceError>>,
         )>,
     ) {
+        let parent_id = current_parent_id();
+        let _span = info_span!(
+            "persistence_boundary",
+            boundary = "persistence",
+            component = "write_actor",
+            operation = "apply_commit_batch",
+            batch_items = batch.len(),
+            parent_id = %parent_id
+        )
+        .entered();
+
         runtime_metrics().add_persistence_commit_total(batch.len() as u64);
         for (request, response) in batch {
             let commit_index = self.next_commit_index;
@@ -386,41 +398,57 @@ impl PersistenceWriteActor {
             .map(ReplayChunk::from)
             .collect::<Vec<_>>();
 
-        spawn_task("persistence_replay_stream", async move {
-            let stream_start = Instant::now();
-            let mut start_to_first_byte = None;
-            let mut emitted_chunks = 0usize;
-            let mut cancelled = false;
-            let mut timed_out = false;
-            let chunk_tx = chunk_tx;
+        let parent_id = current_parent_id();
+        let replay_span = info_span!(
+            "replay_boundary",
+            boundary = "replay",
+            component = "replay_worker",
+            operation = "deliver_chunks",
+            start_commit_index = request.start_commit_index,
+            max_items = request.max_items,
+            window_capacity = request.window_capacity,
+            parent_id = %parent_id
+        );
 
-            for chunk in replay_chunks {
-                match timeout(request.chunk_send_timeout, chunk_tx.send(chunk)).await {
-                    Ok(Ok(())) => {
-                        emitted_chunks += 1;
-                        if start_to_first_byte.is_none() {
-                            start_to_first_byte = Some(stream_start.elapsed());
+        spawn_task(
+            "persistence_replay_stream",
+            async move {
+                let stream_start = Instant::now();
+                let mut start_to_first_byte = None;
+                let mut emitted_chunks = 0usize;
+                let mut cancelled = false;
+                let mut timed_out = false;
+                let chunk_tx = chunk_tx;
+
+                for chunk in replay_chunks {
+                    match timeout(request.chunk_send_timeout, chunk_tx.send(chunk)).await {
+                        Ok(Ok(())) => {
+                            emitted_chunks += 1;
+                            if start_to_first_byte.is_none() {
+                                start_to_first_byte = Some(stream_start.elapsed());
+                            }
+                        }
+                        Ok(Err(_)) => {
+                            cancelled = true;
+                            break;
+                        }
+                        Err(_) => {
+                            timed_out = true;
+                            runtime_metrics().inc_persistence_replay_timeout_total();
+                            break;
                         }
                     }
-                    Ok(Err(_)) => {
-                        cancelled = true;
-                        break;
-                    }
-                    Err(_) => {
-                        timed_out = true;
-                        runtime_metrics().inc_persistence_replay_timeout_total();
-                        break;
-                    }
                 }
-            }
 
-            let _ = metrics_tx.send(ReplayMetrics {
-                start_to_first_byte,
-                emitted_chunks,
-                cancelled,
-                timed_out,
-            });
-        });
+                let _ = metrics_tx.send(ReplayMetrics {
+                    start_to_first_byte,
+                    emitted_chunks,
+                    cancelled,
+                    timed_out,
+                });
+            }
+            .instrument(replay_span),
+        );
     }
 }
 
@@ -525,7 +553,20 @@ impl PersistenceWriteHandle {
         &self,
         request: ReplayRequest,
     ) -> Result<ReplayStream, PersistenceError> {
+        let parent_id = current_parent_id();
         let request = request.normalized();
+        let _span = info_span!(
+            "replay_boundary",
+            boundary = "replay",
+            component = "write_handle",
+            operation = "start_replay_stream",
+            start_commit_index = request.start_commit_index,
+            max_items = request.max_items,
+            window_capacity = request.window_capacity,
+            parent_id = %parent_id
+        )
+        .entered();
+
         let (chunk_tx, chunk_rx) = mpsc::channel(request.window_capacity);
         let (metrics_tx, metrics_rx) = oneshot::channel();
 
@@ -563,4 +604,11 @@ impl PersistenceWriteHandle {
         self.worker.abort();
         let _ = self.worker.await;
     }
+}
+
+fn current_parent_id() -> String {
+    Span::current()
+        .id()
+        .map(|id| format!("{id:?}"))
+        .unwrap_or_else(|| "root".to_string())
 }

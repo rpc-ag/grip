@@ -1,6 +1,7 @@
 use crate::transport::metadata::{decode_data_plane_header, DataPlaneHeaderError};
 use std::error::Error;
 use std::fmt::{self, Display};
+use tracing::{info_span, Span};
 
 pub const DEFAULT_MAX_DECODED_PAYLOAD_BYTES: usize = 64 * 1024;
 
@@ -98,6 +99,19 @@ pub fn decode_frame(
     frame: EncodedFrame<'_>,
     limits: DecodeLimits,
 ) -> Result<DecodedFrame, DecodeError> {
+    let parent_id = current_parent_id();
+    let _span = info_span!(
+        "decode_boundary",
+        boundary = "decode",
+        component = "introspection_decode",
+        operation = "decode_frame",
+        metadata_len = frame.metadata.len(),
+        payload_len = frame.payload.len(),
+        max_payload_bytes = limits.max_payload_bytes,
+        parent_id = %parent_id
+    )
+    .entered();
+
     if limits.max_payload_bytes == 0 {
         return Err(DecodeError::new(
             DecodeErrorClass::Internal,
@@ -166,4 +180,11 @@ fn classify_data_plane_header_error(source: DataPlaneHeaderError) -> DecodeError
             DecodeError::new(DecodeErrorClass::Internal, source.to_string())
         }
     }
+}
+
+fn current_parent_id() -> String {
+    Span::current()
+        .id()
+        .map(|id| format!("{id:?}"))
+        .unwrap_or_else(|| "root".to_string())
 }
