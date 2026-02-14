@@ -2,7 +2,7 @@ use axum::routing::get;
 use grip::control_api::{self, SeedToken};
 use grip::metrics::metrics_handler;
 use grip::profile::resolve_profile;
-use grip::runtime::async_debug::init_async_debug_console;
+use grip::runtime::observability::init_tracing_subscriber;
 use grip::runtime::task::spawn_task;
 
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8787";
@@ -13,11 +13,11 @@ const DEFAULT_SEED_TOKEN: &str = "dev-token";
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = EdgeConfig::from_env();
     let resolved_profile = resolve_profile(None)?;
-    let async_debug_console = init_async_debug_console(resolved_profile.profile);
+    let tracing_subscriber = init_tracing_subscriber(resolved_profile.profile)?;
 
-    if async_debug_console.enabled {
-        let source = async_debug_console
-            .source
+    if tracing_subscriber.console_enabled {
+        let source = tracing_subscriber
+            .console_source
             .map(|value| value.as_str())
             .unwrap_or("unknown");
         eprintln!(
