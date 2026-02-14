@@ -1,3 +1,4 @@
+use crate::metrics::runtime_metrics;
 use crate::transport::metadata::{decode_data_plane_header, DataPlaneHeaderError};
 use std::error::Error;
 use std::fmt::{self, Display};
@@ -113,14 +114,14 @@ pub fn decode_frame(
     .entered();
 
     if limits.max_payload_bytes == 0 {
-        return Err(DecodeError::new(
+        return Err(decode_error(
             DecodeErrorClass::Internal,
             "decode limit max_payload_bytes must be >= 1",
         ));
     }
 
     if frame.payload.len() > limits.max_payload_bytes {
-        return Err(DecodeError::new(
+        return Err(decode_error(
             DecodeErrorClass::LimitExceeded,
             format!(
                 "payload bytes exceed decode limit: actual={}, limit={}",
@@ -133,14 +134,14 @@ pub fn decode_frame(
     let header =
         decode_data_plane_header(frame.metadata).map_err(classify_data_plane_header_error)?;
     let expected_payload_len = usize::try_from(header.payload_len).map_err(|_| {
-        DecodeError::new(
+        decode_error(
             DecodeErrorClass::Internal,
             "payload length could not be represented on this platform",
         )
     })?;
 
     if expected_payload_len > limits.max_payload_bytes {
-        return Err(DecodeError::new(
+        return Err(decode_error(
             DecodeErrorClass::LimitExceeded,
             format!(
                 "header payload length exceeds decode limit: expected={}, limit={}",
@@ -150,7 +151,7 @@ pub fn decode_frame(
     }
 
     if frame.payload.len() != expected_payload_len {
-        return Err(DecodeError::new(
+        return Err(decode_error(
             DecodeErrorClass::Malformed,
             format!(
                 "payload length mismatch: expected={}, actual={}",
@@ -160,6 +161,7 @@ pub fn decode_frame(
         ));
     }
 
+    runtime_metrics().inc_decode_success_total();
     Ok(DecodedFrame {
         schema_version: header.schema_version,
         stream_id: header.stream_id,
@@ -170,16 +172,30 @@ pub fn decode_frame(
 fn classify_data_plane_header_error(source: DataPlaneHeaderError) -> DecodeError {
     match source {
         DataPlaneHeaderError::InvalidArchive => {
-            DecodeError::new(DecodeErrorClass::Malformed, source.to_string())
+            decode_error(DecodeErrorClass::Malformed, source.to_string())
         }
         DataPlaneHeaderError::UnsupportedSchemaVersion { .. } => {
-            DecodeError::new(DecodeErrorClass::UnsupportedVersion, source.to_string())
+            decode_error(DecodeErrorClass::UnsupportedVersion, source.to_string())
         }
         DataPlaneHeaderError::PayloadLengthOverflow { .. }
         | DataPlaneHeaderError::ArchiveEncodeFailure => {
-            DecodeError::new(DecodeErrorClass::Internal, source.to_string())
+            decode_error(DecodeErrorClass::Internal, source.to_string())
         }
     }
+}
+
+fn decode_error(class: DecodeErrorClass, message: impl Into<String>) -> DecodeError {
+    match class {
+        DecodeErrorClass::Malformed => runtime_metrics().inc_decode_error_malformed_total(),
+        DecodeErrorClass::UnsupportedVersion => {
+            runtime_metrics().inc_decode_error_unsupported_version_total()
+        }
+        DecodeErrorClass::LimitExceeded => {
+            runtime_metrics().inc_decode_error_limit_exceeded_total()
+        }
+        DecodeErrorClass::Internal => runtime_metrics().inc_decode_error_internal_total(),
+    }
+    DecodeError::new(class, message)
 }
 
 fn current_parent_id() -> String {

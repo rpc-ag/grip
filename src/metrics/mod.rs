@@ -1,3 +1,6 @@
+pub mod schema;
+
+use crate::metrics::schema::{MetricKey, METRIC_DESCRIPTORS};
 use axum::http::header;
 use axum::response::IntoResponse;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,6 +18,11 @@ pub struct RuntimeMetrics {
     persistence_queue_overflow_total: AtomicU64,
     persistence_replay_started_total: AtomicU64,
     persistence_replay_timeout_total: AtomicU64,
+    decode_success_total: AtomicU64,
+    decode_error_malformed_total: AtomicU64,
+    decode_error_unsupported_version_total: AtomicU64,
+    decode_error_limit_exceeded_total: AtomicU64,
+    decode_error_internal_total: AtomicU64,
 }
 
 impl RuntimeMetrics {
@@ -66,84 +74,94 @@ impl RuntimeMetrics {
             .fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn inc_decode_success_total(&self) {
+        self.decode_success_total.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn inc_decode_error_malformed_total(&self) {
+        self.decode_error_malformed_total
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn inc_decode_error_unsupported_version_total(&self) {
+        self.decode_error_unsupported_version_total
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn inc_decode_error_limit_exceeded_total(&self) {
+        self.decode_error_limit_exceeded_total
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn inc_decode_error_internal_total(&self) {
+        self.decode_error_internal_total
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn render_prometheus(&self) -> String {
-        let metrics = [
-            (
-                "grip_transport_quic_connect_total",
-                "Total successful QUIC transport connect operations.",
-                self.transport_quic_connect_total.load(Ordering::Relaxed),
-            ),
-            (
-                "grip_transport_quic_send_total",
-                "Total successful QUIC transport send operations.",
-                self.transport_quic_send_total.load(Ordering::Relaxed),
-            ),
-            (
-                "grip_transport_quic_recv_total",
-                "Total successful QUIC transport recv operations.",
-                self.transport_quic_recv_total.load(Ordering::Relaxed),
-            ),
-            (
-                "grip_transport_ws_connect_total",
-                "Total successful WebSocket transport connect operations.",
-                self.transport_ws_connect_total.load(Ordering::Relaxed),
-            ),
-            (
-                "grip_transport_ws_send_total",
-                "Total successful WebSocket transport send operations.",
-                self.transport_ws_send_total.load(Ordering::Relaxed),
-            ),
-            (
-                "grip_transport_ws_recv_total",
-                "Total successful WebSocket transport recv operations.",
-                self.transport_ws_recv_total.load(Ordering::Relaxed),
-            ),
-            (
-                "grip_persistence_commit_total",
-                "Total persistence commits applied by the write actor.",
-                self.persistence_commit_total.load(Ordering::Relaxed),
-            ),
-            (
-                "grip_persistence_queue_overflow_total",
-                "Total persistence queue overflow rejections.",
-                self.persistence_queue_overflow_total
-                    .load(Ordering::Relaxed),
-            ),
-            (
-                "grip_persistence_replay_started_total",
-                "Total replay streams started by persistence.",
-                self.persistence_replay_started_total
-                    .load(Ordering::Relaxed),
-            ),
-            (
-                "grip_persistence_replay_timeout_total",
-                "Total replay chunk send timeouts.",
-                self.persistence_replay_timeout_total
-                    .load(Ordering::Relaxed),
-            ),
-        ];
-
-        let mut output = String::with_capacity(2048);
-        output.push_str("# HELP grip_metrics_exporter_up Runtime metrics exporter health.\n");
-        output.push_str("# TYPE grip_metrics_exporter_up gauge\n");
-        output.push_str("grip_metrics_exporter_up 1\n");
-
-        for (name, help, value) in metrics {
+        let mut output = String::with_capacity(4096);
+        for descriptor in METRIC_DESCRIPTORS {
             output.push_str("# HELP ");
-            output.push_str(name);
+            output.push_str(descriptor.name);
             output.push(' ');
-            output.push_str(help);
+            output.push_str(descriptor.help);
             output.push('\n');
             output.push_str("# TYPE ");
-            output.push_str(name);
-            output.push_str(" counter\n");
-            output.push_str(name);
+            output.push_str(descriptor.name);
             output.push(' ');
-            output.push_str(&value.to_string());
+            output.push_str(descriptor.metric_type.as_prometheus_type());
+            output.push('\n');
+            output.push_str(descriptor.name);
+            output.push(' ');
+            output.push_str(&self.value_for(descriptor.key).to_string());
             output.push('\n');
         }
-
         output
+    }
+
+    fn value_for(&self, key: MetricKey) -> u64 {
+        match key {
+            MetricKey::MetricsExporterUp => 1,
+            MetricKey::TransportQuicConnectTotal => {
+                self.transport_quic_connect_total.load(Ordering::Relaxed)
+            }
+            MetricKey::TransportQuicSendTotal => {
+                self.transport_quic_send_total.load(Ordering::Relaxed)
+            }
+            MetricKey::TransportQuicRecvTotal => {
+                self.transport_quic_recv_total.load(Ordering::Relaxed)
+            }
+            MetricKey::TransportWsConnectTotal => {
+                self.transport_ws_connect_total.load(Ordering::Relaxed)
+            }
+            MetricKey::TransportWsSendTotal => self.transport_ws_send_total.load(Ordering::Relaxed),
+            MetricKey::TransportWsRecvTotal => self.transport_ws_recv_total.load(Ordering::Relaxed),
+            MetricKey::PersistenceCommitTotal => {
+                self.persistence_commit_total.load(Ordering::Relaxed)
+            }
+            MetricKey::PersistenceQueueOverflowTotal => self
+                .persistence_queue_overflow_total
+                .load(Ordering::Relaxed),
+            MetricKey::PersistenceReplayStartedTotal => self
+                .persistence_replay_started_total
+                .load(Ordering::Relaxed),
+            MetricKey::PersistenceReplayTimeoutTotal => self
+                .persistence_replay_timeout_total
+                .load(Ordering::Relaxed),
+            MetricKey::DecodeSuccessTotal => self.decode_success_total.load(Ordering::Relaxed),
+            MetricKey::DecodeErrorMalformedTotal => {
+                self.decode_error_malformed_total.load(Ordering::Relaxed)
+            }
+            MetricKey::DecodeErrorUnsupportedVersionTotal => self
+                .decode_error_unsupported_version_total
+                .load(Ordering::Relaxed),
+            MetricKey::DecodeErrorLimitExceededTotal => self
+                .decode_error_limit_exceeded_total
+                .load(Ordering::Relaxed),
+            MetricKey::DecodeErrorInternalTotal => {
+                self.decode_error_internal_total.load(Ordering::Relaxed)
+            }
+        }
     }
 }
 
