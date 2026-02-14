@@ -1,0 +1,26 @@
+[package]
+name = "grip-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+grip = { path = ".." }
+
+[[bin]]
+name = "packet_parser"
+path = "fuzz_targets/packet_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archived_payload_access"
+path = "fuzz_targets/archived_payload_access.rs"
+test = false
+doc = false
+bench = false
