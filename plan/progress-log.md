@@ -82,3 +82,4 @@
 | 2026-02-14 | Phase 03 | Build typed decode pipeline | 08cbcb6f8174a0d03697e1fa6934d51d3aec125d | `cargo test --test typed_decode_pipeline --test typed_decode_pipeline_doc -- --test-threads=1` (pass) |
 | 2026-02-14 | Phase 03 | Add timeout/cancellation guards | acca4f472e8c2860ab10a948e39831c85602410a | `cargo test --test introspection_execution_guards --test introspection_execution_guards_doc -- --test-threads=1` (pass) |
 | 2026-02-14 | Phase 03 | Instrument tracing across critical boundaries | 047981f0ca4dce3344bea34f593037bd597a057a | `cargo test --test tracing_boundary_spans --test tracing_boundary_spans_doc -- --test-threads=1` (pass) |
+| 2026-02-14 | Phase 03 | Implement metrics schema and emitters | 915d6c1782cbcf20a5ec4f4f384ecebb958debda | `cargo test --test metrics_schema_snapshot --test introspection_metrics_schema_exporter_doc --test transport_persistence_metrics_exporter -- --test-threads=1` (pass) |
