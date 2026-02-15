@@ -30,3 +30,18 @@ tower = { version = "0.5.2", features = ["util"] }
 tempfile = "3.15.0"
 trybuild = "1.0.103"
 proptest = "1.6.0"
+bolero = "0.13.4"
+
+[profile.fuzz]
+inherits = "release"
+debug = 1
+codegen-units = 1
+incremental = false
+
+[[test]]
+name = "phase03_bolero_scenarios"
+harness = false
+
+[[test]]
+name = "phase03_bolero_state_scenarios"
+harness = false
