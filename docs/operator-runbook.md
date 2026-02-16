@@ -45,3 +45,9 @@ For transport/persistence queue and backpressure operations, use:
 
 - `docs/persistence-queue-backpressure-table.md`
 - `docs/operator-degraded-mode-runbook.md`
+
+## Phase 03 Introspection Runbook Link
+
+For degraded introspection incident response and on-call dry-run procedures, use:
+
+- `docs/phase03-degraded-introspection-runbook.md`
