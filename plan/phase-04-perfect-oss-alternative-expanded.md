@@ -60,7 +60,7 @@
 - [x] Produce migration cookbook examples for single-tenant and multi-tenant operators. (done 2026-02-16, commit ad8a7f4285ffbeac407d97110baaf43bfab52c11, tests: `cargo test --test phase04_migration_cookbook_examples --test phase04_migration_cookbook_examples_doc -- --test-threads=1` pass)
 
 ### Track D — Operational maturity
-- [ ] Add SLO gate automation to release pipelines (latency, error-rate, saturation, cost).
+- [x] Add SLO gate automation to release pipelines (latency, error-rate, saturation, cost). (done 2026-02-16, commit dda11b2de050cac4fbde4c3ebca8b4c0328b69f7, tests: `cargo test --test phase04_slo_gate_automation --test phase04_slo_gate_automation_doc --test phase04_slo_gate_runner --test phase04_slo_gate_workflow --test phase04_slo_gate_workflow_doc --test phase04_slo_gate_block_drill_runner -- --test-threads=1` pass; `bash scripts/phase04-slo-gate-block-drill.sh` pass)
 - [ ] Implement chaos suite for dependency outages, region partition, and control-plane overload.
 - [ ] Add budget alarms with fixed governance: warn-only calibration for first 14 days per new gate, then hard-block; exception workflow follows dual-approval, 7-day TTL, max-2-active-exceptions policy.
 - [ ] Standardize incident telemetry bundles for postmortem reproducibility.
