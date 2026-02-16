@@ -1,0 +1,124 @@
+name: phase03-property-fuzz-jobs
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "29 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  property-fuzz-ci:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install nightly Rust
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Install fuzz tooling
+        shell: bash
+        run: |
+          cargo install cargo-fuzz --locked
+          cargo install cargo-bolero --locked
+
+      - name: Run Phase 03 property/fuzz smoke suite (CI)
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ci-artifacts/phase03-property-fuzz
+
+          PROPTEST_RNG_ALGORITHM=cc PROPTEST_RNG_SEED=20260214 PROPTEST_CASES=256 \
+            cargo test --test protocol_state_invariants_proptest -- --test-threads=1 --nocapture \
+            2>&1 | tee ci-artifacts/phase03-property-fuzz/ci-proptest-smoke.log
+          PROPTEST_EXIT=${PIPESTATUS[0]}
+
+          TOOLCHAIN=nightly FUZZ_TIME_SECONDS=1 ARTIFACT_ROOT=ci-artifacts/phase03-property-fuzz/ci-fuzz \
+            scripts/phase03-nightly-parser-fuzz.sh \
+            2>&1 | tee ci-artifacts/phase03-property-fuzz/ci-parser-fuzz-smoke.log
+          PARSER_FUZZ_EXIT=${PIPESTATUS[0]}
+
+          BOLERO_ENGINE=random BOLERO_RUNS=64 BOLERO_SEED=20260214 TOOLCHAIN=nightly \
+            ARTIFACT_ROOT=ci-artifacts/phase03-property-fuzz/ci-bolero \
+            scripts/phase03-bolero-scenarios.sh \
+            2>&1 | tee ci-artifacts/phase03-property-fuzz/ci-bolero-smoke.log
+          BOLERO_EXIT=${PIPESTATUS[0]}
+
+          if [ "$PROPTEST_EXIT" -ne 0 ] || [ "$PARSER_FUZZ_EXIT" -ne 0 ] || [ "$BOLERO_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Phase 03 property/fuzz traces on failure (CI)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase03-property-fuzz-failure-traces-ci
+          path: ci-artifacts/phase03-property-fuzz/
+          if-no-files-found: error
+          retention-days: 14
+
+  property-fuzz-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install nightly Rust
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Install fuzz tooling
+        shell: bash
+        run: |
+          cargo install cargo-fuzz --locked
+          cargo install cargo-bolero --locked
+
+      - name: Run Phase 03 property/fuzz extended suite (nightly)
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ci-artifacts/phase03-property-fuzz
+
+          PROPTEST_RNG_ALGORITHM=cc PROPTEST_CASES=2048 \
+            cargo test --test protocol_state_invariants_proptest -- --test-threads=1 --nocapture \
+            2>&1 | tee ci-artifacts/phase03-property-fuzz/nightly-proptest-extended.log
+          PROPTEST_EXIT=${PIPESTATUS[0]}
+
+          TOOLCHAIN=nightly FUZZ_TIME_SECONDS=30 ARTIFACT_ROOT=ci-artifacts/phase03-property-fuzz/nightly-fuzz \
+            scripts/phase03-nightly-parser-fuzz.sh \
+            2>&1 | tee ci-artifacts/phase03-property-fuzz/nightly-parser-fuzz-extended.log
+          PARSER_FUZZ_EXIT=${PIPESTATUS[0]}
+
+          BOLERO_ENGINE=random BOLERO_RUNS=512 BOLERO_SEED=20260214 TOOLCHAIN=nightly \
+            ARTIFACT_ROOT=ci-artifacts/phase03-property-fuzz/nightly-bolero \
+            scripts/phase03-bolero-scenarios.sh \
+            2>&1 | tee ci-artifacts/phase03-property-fuzz/nightly-bolero-extended.log
+          BOLERO_EXIT=${PIPESTATUS[0]}
+
+          if [ "$PROPTEST_EXIT" -ne 0 ] || [ "$PARSER_FUZZ_EXIT" -ne 0 ] || [ "$BOLERO_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Phase 03 property/fuzz traces on failure (nightly)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase03-property-fuzz-failure-traces-nightly
+          path: ci-artifacts/phase03-property-fuzz/
+          if-no-files-found: error
+          retention-days: 14
