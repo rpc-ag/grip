@@ -7,6 +7,7 @@ pub mod dr_game_day;
 pub mod id;
 pub mod import_export_format;
 pub mod migration_assistant;
+pub mod migration_cookbook;
 pub mod region_registry;
 pub mod rbac;
 pub mod session;
