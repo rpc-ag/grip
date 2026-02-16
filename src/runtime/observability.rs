@@ -2,6 +2,7 @@ use crate::profile::Profile;
 use crate::runtime::async_debug::{
     resolve_async_debug_console_config, AsyncDebugConsoleSource, TOKIO_CONSOLE_OPT_IN_ENV_VAR,
 };
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::{fmt, EnvFilter};
 
@@ -9,6 +10,12 @@ use tracing_subscriber::{fmt, EnvFilter};
 pub enum TracingLogFormat {
     Json,
     Pretty,
+}
+
+pub const TOKIO_CONSOLE_DEFAULT_PORT: u16 = 6669;
+
+pub fn default_tokio_console_endpoint() -> SocketAddr {
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), TOKIO_CONSOLE_DEFAULT_PORT)
 }
 
 impl TracingLogFormat {
@@ -26,6 +33,7 @@ pub struct TracingSubscriberConfig {
     pub format: TracingLogFormat,
     pub console_enabled: bool,
     pub console_source: Option<AsyncDebugConsoleSource>,
+    pub console_endpoint: Option<SocketAddr>,
 }
 
 impl TracingSubscriberConfig {
@@ -53,11 +61,13 @@ pub fn resolve_tracing_subscriber_config(
     };
 
     let async_debug = resolve_async_debug_console_config(profile, console_opt_in_env);
+    let console_endpoint = async_debug.enabled.then(default_tokio_console_endpoint);
     TracingSubscriberConfig {
         profile,
         format,
         console_enabled: async_debug.enabled,
         console_source: async_debug.source,
+        console_endpoint,
     }
 }
 
@@ -76,7 +86,13 @@ fn install_tracing_subscriber(
     let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
 
     if config.console_enabled {
-        let console_layer = console_subscriber::ConsoleLayer::builder().spawn();
+        let console_layer = console_subscriber::ConsoleLayer::builder()
+            .server_addr(
+                config
+                    .console_endpoint
+                    .unwrap_or_else(default_tokio_console_endpoint),
+            )
+            .spawn();
         match config.format {
             TracingLogFormat::Json => {
                 let subscriber = tracing_subscriber::registry()
@@ -116,7 +132,9 @@ fn install_tracing_subscriber(
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_tracing_subscriber_config, TracingLogFormat};
+    use super::{
+        default_tokio_console_endpoint, resolve_tracing_subscriber_config, TracingLogFormat,
+    };
     use crate::profile::Profile;
     use crate::runtime::async_debug::AsyncDebugConsoleSource;
 
@@ -126,6 +144,7 @@ mod tests {
         assert_eq!(config.format, TracingLogFormat::Json);
         assert!(!config.console_enabled);
         assert_eq!(config.console_source, None);
+        assert_eq!(config.console_endpoint, None);
         assert_eq!(config.layer_names(), vec!["env_filter", "fmt_json"]);
     }
 
@@ -137,6 +156,10 @@ mod tests {
         assert_eq!(
             config.console_source,
             Some(AsyncDebugConsoleSource::DebugProfile)
+        );
+        assert_eq!(
+            config.console_endpoint,
+            Some(default_tokio_console_endpoint())
         );
         assert_eq!(
             config.layer_names(),

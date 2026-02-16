@@ -1,8 +1,13 @@
 use grip::profile::Profile;
 use grip::runtime::async_debug::AsyncDebugConsoleSource;
 use grip::runtime::observability::{
-    resolve_tracing_subscriber_config, TracingLogFormat, TracingSubscriberConfig,
+    default_tokio_console_endpoint, resolve_tracing_subscriber_config, TracingLogFormat,
+    TracingSubscriberConfig,
 };
+use std::io;
+use std::sync::{Arc, Mutex};
+use tracing_subscriber::fmt::MakeWriter;
+use tracing_subscriber::prelude::*;
 
 #[test]
 fn production_profile_uses_json_layers_without_console_by_default() {
@@ -11,6 +16,7 @@ fn production_profile_uses_json_layers_without_console_by_default() {
     assert_eq!(config.format, TracingLogFormat::Json);
     assert!(!config.console_enabled);
     assert_eq!(config.console_source, None);
+    assert_eq!(config.console_endpoint, None);
     assert_eq!(config.layer_names(), vec!["env_filter", "fmt_json"]);
 }
 
@@ -22,6 +28,7 @@ fn local_profiles_use_pretty_format_without_console_by_default() {
         assert_eq!(config.format, TracingLogFormat::Pretty);
         assert!(!config.console_enabled);
         assert_eq!(config.console_source, None);
+        assert_eq!(config.console_endpoint, None);
         assert_eq!(config.layer_names(), vec!["env_filter", "fmt_pretty"]);
     }
 }
@@ -45,6 +52,60 @@ fn explicit_console_opt_in_enables_console_layer_for_non_debug_profiles() {
         config.layer_names(),
         vec!["env_filter", "fmt_json", "console_subscriber"]
     );
+    assert_eq!(
+        config.console_endpoint,
+        Some(default_tokio_console_endpoint())
+    );
+}
+
+#[test]
+fn production_profile_formats_logs_as_json_output() {
+    let output = render_json_log_line();
+    let line = output
+        .lines()
+        .find(|candidate| !candidate.trim().is_empty())
+        .expect("json tracing output should include a line");
+    let value: serde_json::Value =
+        serde_json::from_str(line).expect("json profile output should be valid JSON");
+
+    assert_eq!(
+        value["level"],
+        serde_json::Value::String("INFO".to_string())
+    );
+    assert_eq!(
+        value["fields"]["message"],
+        serde_json::Value::String("tracing profile output check".to_string())
+    );
+    assert_eq!(
+        value["fields"]["task_name"],
+        serde_json::Value::String("trace_profile_test".to_string())
+    );
+}
+
+#[test]
+fn local_profile_formats_logs_as_pretty_output() {
+    let output = render_pretty_log_line();
+    assert!(
+        output.contains("INFO"),
+        "pretty output should include the level: {output}"
+    );
+    assert!(
+        output.contains("tracing profile output check"),
+        "pretty output should include the message: {output}"
+    );
+    assert!(
+        output.contains("task_name"),
+        "pretty output should include structured fields: {output}"
+    );
+}
+
+#[test]
+fn debug_profile_exposes_default_console_endpoint() {
+    let config = resolve_tracing_subscriber_config(Profile::Debug, None);
+    assert_eq!(
+        config.console_endpoint,
+        Some(default_tokio_console_endpoint())
+    );
 }
 
 fn assert_pretty_console_config(
@@ -55,7 +116,91 @@ fn assert_pretty_console_config(
     assert!(config.console_enabled);
     assert_eq!(config.console_source, Some(expected_source));
     assert_eq!(
+        config.console_endpoint,
+        Some(default_tokio_console_endpoint())
+    );
+    assert_eq!(
         config.layer_names(),
         vec!["env_filter", "fmt_pretty", "console_subscriber"]
     );
+}
+
+fn render_json_log_line() -> String {
+    let writer = SharedWriter::default();
+    let subscriber = tracing_subscriber::registry().with(
+        tracing_subscriber::fmt::layer()
+            .json()
+            .without_time()
+            .with_ansi(false)
+            .with_writer(writer.clone()),
+    );
+
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::info!(
+            task_name = "trace_profile_test",
+            "tracing profile output check"
+        );
+    });
+
+    writer.contents()
+}
+
+fn render_pretty_log_line() -> String {
+    let writer = SharedWriter::default();
+    let subscriber = tracing_subscriber::registry().with(
+        tracing_subscriber::fmt::layer()
+            .pretty()
+            .without_time()
+            .with_ansi(false)
+            .with_writer(writer.clone()),
+    );
+
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::info!(
+            task_name = "trace_profile_test",
+            "tracing profile output check"
+        );
+    });
+
+    writer.contents()
+}
+
+#[derive(Clone, Default)]
+struct SharedWriter {
+    buffer: Arc<Mutex<Vec<u8>>>,
+}
+
+impl SharedWriter {
+    fn contents(&self) -> String {
+        let bytes = self.buffer.lock().expect("writer lock poisoned").clone();
+        String::from_utf8(bytes).expect("tracing output should be UTF-8")
+    }
+}
+
+impl<'a> MakeWriter<'a> for SharedWriter {
+    type Writer = SharedWriterGuard;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        SharedWriterGuard {
+            buffer: Arc::clone(&self.buffer),
+        }
+    }
+}
+
+struct SharedWriterGuard {
+    buffer: Arc<Mutex<Vec<u8>>>,
+}
+
+impl io::Write for SharedWriterGuard {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.buffer
+            .lock()
+            .expect("writer lock poisoned")
+            .extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
