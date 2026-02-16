@@ -70,11 +70,16 @@ macro_rules! define_non_zero_u32_id {
 
 define_non_zero_u32_id!(ConnectionId);
 define_non_zero_u32_id!(SessionId);
+define_non_zero_u32_id!(TenantId);
 define_non_zero_u32_id!(TunnelId);
+define_non_zero_u32_id!(WorkspaceId);
+define_non_zero_u32_id!(ProjectId);
 
 #[cfg(test)]
 mod tests {
-    use super::{ConnectionId, IdValidationError, SessionId, TunnelId};
+    use super::{
+        ConnectionId, IdValidationError, ProjectId, SessionId, TenantId, TunnelId, WorkspaceId,
+    };
 
     #[test]
     fn zero_value_is_rejected_for_all_newtypes() {
@@ -91,9 +96,27 @@ mod tests {
             })
         );
         assert_eq!(
+            TenantId::try_from(0_u64),
+            Err(IdValidationError::Zero {
+                id_type: "TenantId"
+            })
+        );
+        assert_eq!(
             TunnelId::try_from(0_u64),
             Err(IdValidationError::Zero {
                 id_type: "TunnelId"
+            })
+        );
+        assert_eq!(
+            WorkspaceId::try_from(0_u64),
+            Err(IdValidationError::Zero {
+                id_type: "WorkspaceId"
+            })
+        );
+        assert_eq!(
+            ProjectId::try_from(0_u64),
+            Err(IdValidationError::Zero {
+                id_type: "ProjectId"
             })
         );
     }
@@ -119,9 +142,33 @@ mod tests {
             })
         );
         assert_eq!(
+            TenantId::try_from(too_large),
+            Err(IdValidationError::OutOfRange {
+                id_type: "TenantId",
+                value: too_large,
+                max: u32::MAX as u64
+            })
+        );
+        assert_eq!(
             TunnelId::try_from(too_large),
             Err(IdValidationError::OutOfRange {
                 id_type: "TunnelId",
+                value: too_large,
+                max: u32::MAX as u64
+            })
+        );
+        assert_eq!(
+            WorkspaceId::try_from(too_large),
+            Err(IdValidationError::OutOfRange {
+                id_type: "WorkspaceId",
+                value: too_large,
+                max: u32::MAX as u64
+            })
+        );
+        assert_eq!(
+            ProjectId::try_from(too_large),
+            Err(IdValidationError::OutOfRange {
+                id_type: "ProjectId",
                 value: too_large,
                 max: u32::MAX as u64
             })
@@ -149,6 +196,12 @@ mod tests {
         assert!(
             out_of_range.is_err(),
             "out-of-range tunnel id must be rejected"
+        );
+
+        let zero_workspace = serde_json::from_str::<WorkspaceId>("0");
+        assert!(
+            zero_workspace.is_err(),
+            "zero-valued workspace id must be rejected"
         );
     }
 }
