@@ -18,6 +18,12 @@ pub struct StatusSnapshot {
     pub requests_per_sec_history: Vec<u64>,
     pub last_requests: Vec<RecentRequest>,
     pub tunnel_p99_latency_ms: u64,
+    pub queue_saturation_percent: u8,
+    pub degraded_mode: bool,
+    pub degraded_reason: String,
+    pub routing_mode: String,
+    pub active_region: String,
+    pub failover_target_region: Option<String>,
 }
 
 impl StatusSnapshot {
@@ -57,6 +63,12 @@ impl StatusSnapshot {
                 },
             ],
             tunnel_p99_latency_ms: 23,
+            queue_saturation_percent: 42,
+            degraded_mode: false,
+            degraded_reason: "none".to_string(),
+            routing_mode: "primary".to_string(),
+            active_region: "us-east-1".to_string(),
+            failover_target_region: None,
         }
     }
 }
@@ -73,6 +85,18 @@ pub fn render_plain(snapshot: &StatusSnapshot) -> String {
     output.push_str(&format!(
         "tunnel_p99_latency_ms={}\n",
         snapshot.tunnel_p99_latency_ms
+    ));
+    output.push_str(&format!(
+        "queue_saturation_percent={}\n",
+        snapshot.queue_saturation_percent
+    ));
+    output.push_str(&format!("degraded_mode={}\n", snapshot.degraded_mode));
+    output.push_str(&format!("degraded_reason={}\n", snapshot.degraded_reason));
+    output.push_str(&format!("routing_mode={}\n", snapshot.routing_mode));
+    output.push_str(&format!("active_region={}\n", snapshot.active_region));
+    output.push_str(&format!(
+        "failover_target_region={}\n",
+        snapshot.failover_target_region.as_deref().unwrap_or("none")
     ));
     output.push_str("recent_requests=");
 
@@ -103,7 +127,8 @@ pub fn render_live_with_size(snapshot: &StatusSnapshot, width: u16, height: u16)
                 .constraints([
                     Constraint::Length(7),
                     Constraint::Length(11),
-                    Constraint::Min(5),
+                    Constraint::Length(5),
+                    Constraint::Min(7),
                 ])
                 .split(frame.area());
 
@@ -152,6 +177,28 @@ pub fn render_live_with_size(snapshot: &StatusSnapshot, width: u16, height: u16)
                     .borders(Borders::ALL),
             );
             frame.render_widget(latency, chunks[2]);
+
+            let degraded_mode = if snapshot.degraded_mode { "on" } else { "off" };
+            let failover_target = snapshot.failover_target_region.as_deref().unwrap_or("none");
+            let rollout_failover_state = Paragraph::new(vec![
+                Line::from(format!(
+                    "queue saturation: {}%",
+                    snapshot.queue_saturation_percent
+                )),
+                Line::from(format!(
+                    "degraded mode: {} ({})",
+                    degraded_mode, snapshot.degraded_reason
+                )),
+                Line::from(format!("routing mode: {}", snapshot.routing_mode)),
+                Line::from(format!("active region: {}", snapshot.active_region)),
+                Line::from(format!("failover target: {}", failover_target)),
+            ])
+            .block(
+                Block::default()
+                    .title("rollout/failover state")
+                    .borders(Borders::ALL),
+            );
+            frame.render_widget(rollout_failover_state, chunks[3]);
         })
         .expect("drawing status dashboard should succeed");
 
