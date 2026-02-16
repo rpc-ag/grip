@@ -1,3 +1,4 @@
+pub mod budget_alarm_governance;
 pub mod chaos_suite;
 pub mod compliance_export;
 pub mod compatibility_profile;
