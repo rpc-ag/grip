@@ -1,0 +1,58 @@
+name: phase04-slo-gate
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Phase 04 SLO gate check
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ci-artifacts/phase04-release-gate
+
+          PHASE04_SLO_SCALE=1 \
+          PHASE04_LATENCY_P99_MAX_MS=200 \
+          PHASE04_ERROR_RATE_MAX_BPS=100 \
+          PHASE04_SATURATION_MAX_BPS=9000 \
+          PHASE04_COST_MAX_CENTS_PER_MILLION=250 \
+          PHASE04_SLO_REPORT_PATH=ci-artifacts/phase04-release-gate/phase04-slo-gate-report.md \
+            bash scripts/phase04-slo-gate-check.sh \
+            2>&1 | tee ci-artifacts/phase04-release-gate/release-gate.log
+          GATE_EXIT=${PIPESTATUS[0]}
+
+          if [ "$GATE_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Phase 04 release gate artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase04-slo-gate-failure-traces
+          path: ci-artifacts/phase04-release-gate/
+          if-no-files-found: error
+          retention-days: 14
+
+  release-candidate:
+    needs: release-gate
+    runs-on: ubuntu-latest
+    if: ${{ needs.release-gate.result == 'success' }}
+    steps:
+      - name: Release candidate placeholder
+        run: echo "Phase 04 SLO gate passed; release pipeline can continue."

@@ -11,6 +11,7 @@ pub mod migration_cookbook;
 pub mod region_registry;
 pub mod rbac;
 pub mod session;
+pub mod slo_gate_automation;
 pub mod token_governance;
 pub mod weighted_routing;
 pub mod workspace_hierarchy;
