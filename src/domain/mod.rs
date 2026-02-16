@@ -1,3 +1,4 @@
+pub mod chaos_suite;
 pub mod compliance_export;
 pub mod compatibility_profile;
 pub mod consistency_contract;
