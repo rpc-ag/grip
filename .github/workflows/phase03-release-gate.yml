@@ -1,0 +1,54 @@
+name: phase03-release-gate
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Phase 03 budget gate check
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ci-artifacts/phase03-release-gate
+
+          PHASE03_BUDGET_SCALE=1 PHASE03_BUDGET_HARD_LIMIT_MIB=256 \
+            PHASE03_BUDGET_REPORT_PATH=ci-artifacts/phase03-release-gate/phase03-budget-gate-report.md \
+            scripts/phase03-budget-gate-load.sh \
+            2>&1 | tee ci-artifacts/phase03-release-gate/release-gate.log
+          GATE_EXIT=${PIPESTATUS[0]}
+
+          if [ "$GATE_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Phase 03 release gate artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase03-release-gate-failure-traces
+          path: ci-artifacts/phase03-release-gate/
+          if-no-files-found: error
+          retention-days: 14
+
+  release-candidate:
+    needs: release-gate
+    runs-on: ubuntu-latest
+    if: ${{ needs.release-gate.result == 'success' }}
+    steps:
+      - name: Release candidate placeholder
+        run: echo "Phase 03 release gate passed; release pipeline can continue."
