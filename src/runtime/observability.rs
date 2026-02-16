@@ -2,6 +2,7 @@ use crate::profile::Profile;
 use crate::runtime::async_debug::{
     resolve_async_debug_console_config, AsyncDebugConsoleSource, TOKIO_CONSOLE_OPT_IN_ENV_VAR,
 };
+use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::{fmt, EnvFilter};
@@ -13,6 +14,12 @@ pub enum TracingLogFormat {
 }
 
 pub const TOKIO_CONSOLE_DEFAULT_PORT: u16 = 6669;
+pub const OBSERVABILITY_PROFILE_SPLIT_ORDER: [Profile; 4] = [
+    Profile::Production,
+    Profile::Debug,
+    Profile::Chaos,
+    Profile::Introspection,
+];
 
 pub fn default_tokio_console_endpoint() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), TOKIO_CONSOLE_DEFAULT_PORT)
@@ -69,6 +76,59 @@ pub fn resolve_tracing_subscriber_config(
         console_source: async_debug.source,
         console_endpoint,
     }
+}
+
+pub fn observability_profile_split_matrix(
+    console_opt_in_env: Option<&str>,
+) -> Vec<TracingSubscriberConfig> {
+    OBSERVABILITY_PROFILE_SPLIT_ORDER
+        .iter()
+        .map(|profile| resolve_tracing_subscriber_config(*profile, console_opt_in_env))
+        .collect()
+}
+
+pub fn render_observability_profile_split_markdown(
+    matrix: &[TracingSubscriberConfig],
+    console_opt_in_env: Option<&str>,
+) -> String {
+    let mut markdown = String::new();
+    let _ = writeln!(markdown, "# Phase 04 Observability Profile Split Report");
+    let _ = writeln!(markdown);
+    let _ = writeln!(
+        markdown,
+        "console opt-in input: `{}`",
+        console_opt_in_env.unwrap_or("<unset>")
+    );
+    let _ = writeln!(markdown);
+    let _ = writeln!(
+        markdown,
+        "| profile | format | console_enabled | console_source | console_endpoint | layers |"
+    );
+    let _ = writeln!(markdown, "| --- | --- | --- | --- | --- | --- |");
+
+    for config in matrix {
+        let source = config
+            .console_source
+            .map(AsyncDebugConsoleSource::as_str)
+            .unwrap_or("none");
+        let endpoint = config
+            .console_endpoint
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "none".to_string());
+        let layers = config.layer_names().join(", ");
+        let _ = writeln!(
+            markdown,
+            "| {} | {} | {} | {} | {} | {} |",
+            config.profile.as_str(),
+            config.format.as_str(),
+            config.console_enabled,
+            source,
+            endpoint,
+            layers
+        );
+    }
+
+    markdown
 }
 
 pub fn init_tracing_subscriber(
@@ -133,7 +193,9 @@ fn install_tracing_subscriber(
 #[cfg(test)]
 mod tests {
     use super::{
-        default_tokio_console_endpoint, resolve_tracing_subscriber_config, TracingLogFormat,
+        default_tokio_console_endpoint, observability_profile_split_matrix,
+        render_observability_profile_split_markdown, resolve_tracing_subscriber_config,
+        TracingLogFormat, OBSERVABILITY_PROFILE_SPLIT_ORDER,
     };
     use crate::profile::Profile;
     use crate::runtime::async_debug::AsyncDebugConsoleSource;
@@ -165,5 +227,26 @@ mod tests {
             config.layer_names(),
             vec!["env_filter", "fmt_pretty", "console_subscriber"]
         );
+    }
+
+    #[test]
+    fn observability_profile_split_matrix_has_stable_profile_order() {
+        let matrix = observability_profile_split_matrix(None);
+        let profiles = matrix
+            .iter()
+            .map(|config| config.profile)
+            .collect::<Vec<_>>();
+        assert_eq!(profiles, OBSERVABILITY_PROFILE_SPLIT_ORDER.to_vec());
+    }
+
+    #[test]
+    fn observability_profile_split_report_contains_table_rows() {
+        let matrix = observability_profile_split_matrix(None);
+        let report = render_observability_profile_split_markdown(&matrix, None);
+        assert!(report.contains("# Phase 04 Observability Profile Split Report"));
+        assert!(report.contains("| production | json | false | none | none |"));
+        assert!(report.contains("| debug | pretty | true | debug-profile |"));
+        assert!(report.contains("| chaos | pretty | false | none | none |"));
+        assert!(report.contains("| introspection | pretty | false | none | none |"));
     }
 }
