@@ -7,6 +7,7 @@ pub mod control_plane_idempotency;
 pub mod connection_fsm;
 pub mod dr_game_day;
 pub mod id;
+pub mod incident_telemetry_bundle;
 pub mod import_export_format;
 pub mod migration_assistant;
 pub mod migration_cookbook;
