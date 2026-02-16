@@ -6,4 +6,5 @@ pub mod region_registry;
 pub mod rbac;
 pub mod session;
 pub mod token_governance;
+pub mod weighted_routing;
 pub mod workspace_hierarchy;
