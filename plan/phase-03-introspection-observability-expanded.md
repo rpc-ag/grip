@@ -109,7 +109,7 @@
 - [x] Ticket: Add tracing profile tests — Deliverable: prod/local/debug profile assertions — Verify: JSON vs pretty output and console endpoint availability. (done 2026-02-16, commit fc16bd38f5660a348fb64278e58f4c4a09005214, tests: `cargo test --test tracing_subscriber_profiles -- --test-threads=1 && cargo test --test tracing_subscriber_profiles_doc -- --test-threads=1` pass)
 
 ### DevOps / Delivery
-- [ ] Ticket: CI pipeline integration for property/fuzz suites — Deliverable: CI smoke + nightly extended jobs — Verify: artifacts retained for failures.
+- [x] Ticket: CI pipeline integration for property/fuzz suites — Deliverable: CI smoke + nightly extended jobs — Verify: artifacts retained for failures. (done 2026-02-16, commit 3a06a384eab92f5b41a45413e6b769b222a6a2d8, tests: `cargo test --test phase03_property_fuzz_ci --test phase03_property_fuzz_doc -- --test-threads=1` pass)
 - [ ] Ticket: Provision dashboards and alerts — Deliverable: latency/degradation dashboards with alert thresholds — Verify: synthetic alert fire drill.
 - [ ] Ticket: Automate release gate evaluation — Deliverable: budget-gate check in release workflow — Verify: release blocked when thresholds fail.
 - [ ] Ticket: Add local async-debug runbook — Deliverable: documented `tokio-console` workflow — Verify: engineer onboarding dry run.
