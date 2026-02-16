@@ -1,4 +1,5 @@
 pub mod compliance_export;
+pub mod consistency_contract;
 pub mod control_plane_idempotency;
 pub mod connection_fsm;
 pub mod dr_game_day;

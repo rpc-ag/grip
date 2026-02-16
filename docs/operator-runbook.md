@@ -58,3 +58,4 @@ For region evacuation, traffic cutover, and rejoin dry-run automation, use:
 
 - `docs/phase04-dr-runbook-automation.md`
 - `docs/phase04-dr-game-day-validation.md`
+- `docs/phase04-consistency-contract-validation.md`
