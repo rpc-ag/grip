@@ -48,7 +48,7 @@
 
 ### Track B — Multi-region reliability
 - [x] Build region registry and health dissemination channel with p99 propagation `<= 5s` and stale-health cutoff at `15s`. (done 2026-02-16, commit 8505f5be5fe056aee6cd90e80327f4f092b6407e, tests: `cargo test --test phase04_region_registry_health_dissemination --test phase04_region_registry_health_dissemination_doc -- --test-threads=1` pass)
-- [ ] Implement weighted routing strategy supporting failover tiers and brownout behavior.
+- [x] Implement weighted routing strategy supporting failover tiers and brownout behavior. (done 2026-02-16, commit 1d1563c8a737a2bbe929ddfbf712133128055e28, tests: `cargo test --test phase04_weighted_routing_strategy --test phase04_weighted_routing_strategy_doc -- --test-threads=1` pass)
 - [ ] Add DR runbook automation for region evacuation, traffic cutover, and rejoin.
 - [ ] Validate recovery-point/recovery-time objectives via scheduled game days.
 - [ ] Validate consistency contract by data class (strong/eventual/non-replicated) under partition/failover tests.
