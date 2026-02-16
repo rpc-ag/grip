@@ -68,7 +68,7 @@
 - [x] Maintain interactive operator status UX (`ratatui`) for live system confidence during rollout/failover. (done 2026-02-16, commit faccb8bfd5132cd08538aa38a7b22f4cc0fca1b0, tests: `cargo test --test phase04_live_operator_status_ux --test phase04_live_operator_status_ux_runner --test phase04_live_operator_status_ux_doc -- --test-threads=1` pass; `bash scripts/phase04-live-operator-status-ux-check.sh` pass; `cargo test --test status_output -- --test-threads=1` pass)
 
 ### Track E — Extensibility
-- [ ] Define versioned hook lifecycle (`pre_auth`, `post_auth`, `policy_eval`, `endpoint_lifecycle`).
+- [x] Define versioned hook lifecycle (`pre_auth`, `post_auth`, `policy_eval`, `endpoint_lifecycle`). (done 2026-02-16, commit 45db06e709f393b744877fb4d4dcb15dae1d74b4, tests: `cargo test --test phase04_hook_lifecycle --test phase04_hook_lifecycle_runner --test phase04_hook_lifecycle_doc -- --test-threads=1` pass; `bash scripts/phase04-hook-lifecycle-check.sh` pass)
 - [ ] Ship plugin SDK contracts with compatibility tests and semver policy.
 - [ ] Add process-boundary IPC protocol and sandbox/quota enforcement for extension execution.
 - [ ] Provide extension certification checklist (security, latency, resource profile).
