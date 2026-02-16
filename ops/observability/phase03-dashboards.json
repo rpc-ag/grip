@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "dashboards": [
+    {
+      "id": "phase03-latency-budgets",
+      "title": "Phase 03 Latency Budgets",
+      "panels": [
+        {
+          "title": "Stream Open p99 (ms)",
+          "metric": "phase03_stream_open_p99_ms",
+          "threshold_ms": 150.0
+        },
+        {
+          "title": "Frame Decode p99 (ms)",
+          "metric": "phase03_frame_decode_p99_ms",
+          "threshold_ms": 8.0
+        },
+        {
+          "title": "Persistence Commit p99 (ms)",
+          "metric": "phase03_persistence_commit_p99_ms",
+          "threshold_ms": 30.0
+        },
+        {
+          "title": "Replay First-Byte p99 (ms)",
+          "metric": "phase03_replay_first_byte_p99_ms",
+          "threshold_ms": 200.0
+        }
+      ]
+    },
+    {
+      "id": "phase03-degradation-signals",
+      "title": "Phase 03 Degradation Signals",
+      "panels": [
+        {
+          "title": "Queue Saturation (%)",
+          "metric": "phase03_queue_saturation_percent",
+          "warn_threshold_percent": 90.0,
+          "critical_threshold_percent": 95.0
+        },
+        {
+          "title": "Error Rate by Class",
+          "metrics": [
+            "grip_decode_error_malformed_total",
+            "grip_decode_error_unsupported_version_total",
+            "grip_decode_error_limit_exceeded_total",
+            "grip_decode_error_internal_total"
+          ]
+        },
+        {
+          "title": "Degraded Mode State",
+          "metric": "phase03_degraded_mode_state"
+        }
+      ]
+    }
+  ]
+}

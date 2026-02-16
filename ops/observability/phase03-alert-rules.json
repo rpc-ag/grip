@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {
+      "name": "phase03_stream_open_p99_latency_breach",
+      "metric": "phase03_stream_open_p99_ms",
+      "comparator": ">",
+      "threshold": 150.0,
+      "duration_seconds": 0,
+      "severity": "critical",
+      "description": "Stream open p99 exceeded 150ms."
+    },
+    {
+      "name": "phase03_frame_decode_p99_latency_breach",
+      "metric": "phase03_frame_decode_p99_ms",
+      "comparator": ">",
+      "threshold": 8.0,
+      "duration_seconds": 0,
+      "severity": "critical",
+      "description": "Frame decode p99 exceeded 8ms."
+    },
+    {
+      "name": "phase03_persistence_commit_p99_latency_breach",
+      "metric": "phase03_persistence_commit_p99_ms",
+      "comparator": ">",
+      "threshold": 30.0,
+      "duration_seconds": 0,
+      "severity": "critical",
+      "description": "Persistence commit p99 exceeded 30ms."
+    },
+    {
+      "name": "phase03_replay_first_byte_p99_latency_breach",
+      "metric": "phase03_replay_first_byte_p99_ms",
+      "comparator": ">",
+      "threshold": 200.0,
+      "duration_seconds": 0,
+      "severity": "critical",
+      "description": "Replay first-byte p99 exceeded 200ms."
+    },
+    {
+      "name": "phase03_queue_saturation_sustained",
+      "metric": "phase03_queue_saturation_percent",
+      "comparator": ">",
+      "threshold": 90.0,
+      "duration_seconds": 30,
+      "severity": "critical",
+      "description": "Queue saturation stayed above 90% for at least 30 seconds."
+    },
+    {
+      "name": "phase03_memory_threshold_breach",
+      "metric": "phase03_memory_usage_percent",
+      "comparator": ">",
+      "threshold": 85.0,
+      "duration_seconds": 60,
+      "severity": "critical",
+      "description": "Memory usage exceeded 85% of configured hard limit for at least 60 seconds."
+    },
+    {
+      "name": "phase03_degraded_mode_entry",
+      "metric": "phase03_degraded_mode_state",
+      "comparator": ">=",
+      "threshold": 1.0,
+      "duration_seconds": 0,
+      "severity": "critical",
+      "description": "Runtime entered degraded mode."
+    }
+  ]
+}

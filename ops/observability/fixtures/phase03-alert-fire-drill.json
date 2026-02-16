@@ -1,0 +1,33 @@
+{
+  "scenario": "phase03 synthetic alert fire drill",
+  "metrics": {
+    "phase03_stream_open_p99_ms": {
+      "value": 181.4,
+      "sustained_seconds": 120
+    },
+    "phase03_frame_decode_p99_ms": {
+      "value": 9.2,
+      "sustained_seconds": 120
+    },
+    "phase03_persistence_commit_p99_ms": {
+      "value": 41.6,
+      "sustained_seconds": 120
+    },
+    "phase03_replay_first_byte_p99_ms": {
+      "value": 239.0,
+      "sustained_seconds": 120
+    },
+    "phase03_queue_saturation_percent": {
+      "value": 96.0,
+      "sustained_seconds": 75
+    },
+    "phase03_memory_usage_percent": {
+      "value": 86.5,
+      "sustained_seconds": 80
+    },
+    "phase03_degraded_mode_state": {
+      "value": 1.0,
+      "sustained_seconds": 5
+    }
+  }
+}
