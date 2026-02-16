@@ -5,6 +5,7 @@ pub mod control_plane_idempotency;
 pub mod connection_fsm;
 pub mod dr_game_day;
 pub mod id;
+pub mod import_export_format;
 pub mod migration_assistant;
 pub mod region_registry;
 pub mod rbac;
