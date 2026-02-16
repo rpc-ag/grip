@@ -12,6 +12,7 @@ pub mod import_export_format;
 pub mod incident_telemetry_bundle;
 pub mod migration_assistant;
 pub mod migration_cookbook;
+pub mod plugin_sdk_contract;
 pub mod rbac;
 pub mod region_registry;
 pub mod session;
