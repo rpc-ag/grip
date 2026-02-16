@@ -54,7 +54,7 @@
 - [x] Validate consistency contract by data class (strong/eventual/non-replicated) under partition/failover tests. (done 2026-02-16, commit f45f75d765ab4d675d17e7ecaf49968fa42401fc, tests: `cargo test --test phase04_consistency_contract_validation --test phase04_consistency_contract_validation_runner --test phase04_consistency_contract_validation_doc -- --test-threads=1` pass; `bash scripts/phase04-consistency-contract-validation.sh` pass)
 
 ### Track C — Compatibility and migration
-- [ ] Publish compatibility profile covering core ngrok CLI/API workflows and known deltas.
+- [x] Publish compatibility profile covering core ngrok CLI/API workflows and known deltas. (done 2026-02-16, commit 0d0adfd278b4b8169d86d3da967330768beb4904, tests: `cargo test --test phase04_compatibility_profile --test phase04_compatibility_profile_doc -- --test-threads=1` pass)
 - [ ] Build migration assistant for config translation and dry-run validation.
 - [ ] Add import/export format with schema versioning and forward-compatibility notes.
 - [ ] Produce migration cookbook examples for single-tenant and multi-tenant operators.
