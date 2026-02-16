@@ -44,7 +44,7 @@
 - [x] Add RBAC role templates and custom policy bindings with audit logging. (done 2026-02-16, commit eb0fe0c8be44e15b98a2507923c9c2326719437b, tests: `cargo test --test phase04_rbac_policy_bindings --test phase04_rbac_policy_bindings_doc -- --test-threads=1` pass)
 - [x] Implement scoped token issuance, expiry policies, and automatic rotation workflows. (done 2026-02-16, commit 67e86c30b65150ec8a24bca3fd233ae655c7501d, tests: `cargo test --test phase04_scoped_token_governance --test phase04_scoped_token_governance_doc -- --test-threads=1` pass; `cargo test domain::id::tests -- --test-threads=1` pass)
 - [x] Add compliance export surfaces (audit stream, signed audit snapshots, retention controls). (done 2026-02-16, commit c83cc2bb18004a58fbb50b37361832fc941b9006, tests: `cargo test --test phase04_compliance_export_surfaces --test phase04_compliance_export_surfaces_doc -- --test-threads=1` pass)
-- [ ] Add control-plane idempotency model (`RequestId`, idempotency key, `24h` dedup window, conflict-on-payload-mismatch semantics).
+- [x] Add control-plane idempotency model (`RequestId`, idempotency key, `24h` dedup window, conflict-on-payload-mismatch semantics). (done 2026-02-16, commit 23c575aa5e4913f1f861cd3a13acd44e6eac9881, tests: `cargo test --test phase04_control_plane_idempotency --test phase04_control_plane_idempotency_doc -- --test-threads=1` pass; `cargo test domain::id::tests -- --test-threads=1` pass)
 
 ### Track B — Multi-region reliability
 - [ ] Build region registry and health dissemination channel with p99 propagation `<= 5s` and stale-health cutoff at `15s`.
