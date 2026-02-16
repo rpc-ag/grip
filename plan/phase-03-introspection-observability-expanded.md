@@ -115,7 +115,7 @@
 - [x] Ticket: Add local async-debug runbook — Deliverable: documented `tokio-console` workflow — Verify: engineer onboarding dry run. (done 2026-02-16, commit 7abc9b016f1352003f8579e87b212284814fb977, tests: `cargo test --test phase03_async_debug_runbook --test phase03_async_debug_onboarding_dry_run_runner -- --test-threads=1` pass; `bash scripts/phase03-async-debug-onboarding-dry-run.sh` pass)
 
 ### Docs / Developer Experience
-- [ ] Ticket: Publish telemetry schema doc — Deliverable: metric names, labels, and cardinality rules — Verify: reviewed by platform/ops.
+- [x] Ticket: Publish telemetry schema doc — Deliverable: metric names, labels, and cardinality rules — Verify: reviewed by platform/ops. (done 2026-02-16, commit 1a0c81ed5fca0bf4c76107e8298a5ffce16f3e2f, tests: `cargo test --test phase03_telemetry_schema_doc -- --test-threads=1` pass)
 - [ ] Ticket: Document degraded introspection runbook — Deliverable: operational response guide — Verify: on-call dry run.
 - [ ] Ticket: Document fuzz/property ownership — Deliverable: triage and regression policy — Verify: referenced in CONTRIBUTING.
 
