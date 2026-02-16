@@ -51,3 +51,9 @@ For transport/persistence queue and backpressure operations, use:
 For degraded introspection incident response and on-call dry-run procedures, use:
 
 - `docs/phase03-degraded-introspection-runbook.md`
+
+## Phase 04 Multi-Region DR Runbook Link
+
+For region evacuation, traffic cutover, and rejoin dry-run automation, use:
+
+- `docs/phase04-dr-runbook-automation.md`
