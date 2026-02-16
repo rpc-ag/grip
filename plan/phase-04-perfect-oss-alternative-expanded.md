@@ -47,7 +47,7 @@
 - [x] Add control-plane idempotency model (`RequestId`, idempotency key, `24h` dedup window, conflict-on-payload-mismatch semantics). (done 2026-02-16, commit 23c575aa5e4913f1f861cd3a13acd44e6eac9881, tests: `cargo test --test phase04_control_plane_idempotency --test phase04_control_plane_idempotency_doc -- --test-threads=1` pass; `cargo test domain::id::tests -- --test-threads=1` pass)
 
 ### Track B — Multi-region reliability
-- [ ] Build region registry and health dissemination channel with p99 propagation `<= 5s` and stale-health cutoff at `15s`.
+- [x] Build region registry and health dissemination channel with p99 propagation `<= 5s` and stale-health cutoff at `15s`. (done 2026-02-16, commit 8505f5be5fe056aee6cd90e80327f4f092b6407e, tests: `cargo test --test phase04_region_registry_health_dissemination --test phase04_region_registry_health_dissemination_doc -- --test-threads=1` pass)
 - [ ] Implement weighted routing strategy supporting failover tiers and brownout behavior.
 - [ ] Add DR runbook automation for region evacuation, traffic cutover, and rejoin.
 - [ ] Validate recovery-point/recovery-time objectives via scheduled game days.
