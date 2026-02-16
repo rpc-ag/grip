@@ -110,7 +110,7 @@
 
 ### DevOps / Delivery
 - [x] Ticket: CI pipeline integration for property/fuzz suites — Deliverable: CI smoke + nightly extended jobs — Verify: artifacts retained for failures. (done 2026-02-16, commit 3a06a384eab92f5b41a45413e6b769b222a6a2d8, tests: `cargo test --test phase03_property_fuzz_ci --test phase03_property_fuzz_doc -- --test-threads=1` pass)
-- [ ] Ticket: Provision dashboards and alerts — Deliverable: latency/degradation dashboards with alert thresholds — Verify: synthetic alert fire drill.
+- [x] Ticket: Provision dashboards and alerts — Deliverable: latency/degradation dashboards with alert thresholds — Verify: synthetic alert fire drill. (done 2026-02-16, commit e4e1046e96ae75ec193de4c745ba4296bae7451b, tests: `cargo test --test phase03_observability_dashboards_alerts --test phase03_alert_fire_drill --test phase03_alert_fire_drill_runner --test phase03_observability_dashboards_alerts_doc -- --test-threads=1` pass; `PHASE03_ALERT_FIRE_DRILL_REPORT_PATH=ci-artifacts/phase03-observability/phase03-alert-fire-drill-report.md scripts/phase03-synthetic-alert-drill.sh` pass)
 - [ ] Ticket: Automate release gate evaluation — Deliverable: budget-gate check in release workflow — Verify: release blocked when thresholds fail.
 - [ ] Ticket: Add local async-debug runbook — Deliverable: documented `tokio-console` workflow — Verify: engineer onboarding dry run.
 
