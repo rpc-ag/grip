@@ -29,7 +29,7 @@
 - [ ] Introspection path has queue/concurrency/timeouts with deterministic overload/failure behavior.
 - [ ] Structured logs are JSON and include correlation fields while redacting sensitive data.
 - [x] Metrics/tracing schema is versioned and documented.
-- [ ] Property tests and fuzz targets are wired into CI/nightly with ownership and triage process.
+- [x] Property tests and fuzz targets are wired into CI/nightly with ownership and triage process.
 - [ ] Release gate report is generated and reviewed by engineering + ops.
 - [x] `tracing-subscriber` profile split is implemented (prod JSON, local pretty).
 - [x] `console-subscriber`/`tokio-console` is available for local actor/task debugging.
@@ -117,7 +117,7 @@
 ### Docs / Developer Experience
 - [x] Ticket: Publish telemetry schema doc — Deliverable: metric names, labels, and cardinality rules — Verify: reviewed by platform/ops. (done 2026-02-16, commit 1a0c81ed5fca0bf4c76107e8298a5ffce16f3e2f, tests: `cargo test --test phase03_telemetry_schema_doc -- --test-threads=1` pass)
 - [x] Ticket: Document degraded introspection runbook — Deliverable: operational response guide — Verify: on-call dry run. (done 2026-02-16, commit 6cc02e6cbf9dd98d6c8a06f91e492bc7d556eac6, tests: `cargo test --test phase03_degraded_introspection_runbook --test phase03_degraded_introspection_oncall_dry_run_runner --test introspection_failure_isolation --test introspection_failure_isolation_doc --test phase03_alert_fire_drill -- --test-threads=1` pass; `bash scripts/phase03-degraded-introspection-oncall-dry-run.sh` pass)
-- [ ] Ticket: Document fuzz/property ownership — Deliverable: triage and regression policy — Verify: referenced in CONTRIBUTING.
+- [x] Ticket: Document fuzz/property ownership — Deliverable: triage and regression policy — Verify: referenced in CONTRIBUTING. (done 2026-02-16, commit 1f1a2ccaad05743d25421885dd61d6c7e6128281, tests: `cargo test --test phase03_fuzz_property_ownership_doc --test phase03_property_fuzz_doc --test phase03_property_fuzz_ci -- --test-threads=1` pass)
 
 ## 6) Dependencies
 - On earlier phases: requires Phase 01 correctness kernel and Phase 02 transport/persistence contracts.
