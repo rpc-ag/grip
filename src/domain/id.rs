@@ -71,6 +71,7 @@ macro_rules! define_non_zero_u32_id {
 define_non_zero_u32_id!(ConnectionId);
 define_non_zero_u32_id!(SessionId);
 define_non_zero_u32_id!(TenantId);
+define_non_zero_u32_id!(TokenId);
 define_non_zero_u32_id!(TunnelId);
 define_non_zero_u32_id!(WorkspaceId);
 define_non_zero_u32_id!(ProjectId);
@@ -78,7 +79,8 @@ define_non_zero_u32_id!(ProjectId);
 #[cfg(test)]
 mod tests {
     use super::{
-        ConnectionId, IdValidationError, ProjectId, SessionId, TenantId, TunnelId, WorkspaceId,
+        ConnectionId, IdValidationError, ProjectId, SessionId, TenantId, TokenId, TunnelId,
+        WorkspaceId,
     };
 
     #[test]
@@ -99,6 +101,12 @@ mod tests {
             TenantId::try_from(0_u64),
             Err(IdValidationError::Zero {
                 id_type: "TenantId"
+            })
+        );
+        assert_eq!(
+            TokenId::try_from(0_u64),
+            Err(IdValidationError::Zero {
+                id_type: "TokenId"
             })
         );
         assert_eq!(
@@ -145,6 +153,14 @@ mod tests {
             TenantId::try_from(too_large),
             Err(IdValidationError::OutOfRange {
                 id_type: "TenantId",
+                value: too_large,
+                max: u32::MAX as u64
+            })
+        );
+        assert_eq!(
+            TokenId::try_from(too_large),
+            Err(IdValidationError::OutOfRange {
+                id_type: "TokenId",
                 value: too_large,
                 max: u32::MAX as u64
             })
