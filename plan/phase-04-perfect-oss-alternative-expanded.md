@@ -57,7 +57,7 @@
 - [x] Publish compatibility profile covering core ngrok CLI/API workflows and known deltas. (done 2026-02-16, commit 0d0adfd278b4b8169d86d3da967330768beb4904, tests: `cargo test --test phase04_compatibility_profile --test phase04_compatibility_profile_doc -- --test-threads=1` pass)
 - [x] Build migration assistant for config translation and dry-run validation. (done 2026-02-16, commit 414ce7c323a4bd67b77fb3808caa74c766b9abdf, tests: `cargo test --test phase04_migration_assistant --test phase04_migration_assistant_doc -- --test-threads=1` pass)
 - [x] Add import/export format with schema versioning and forward-compatibility notes. (done 2026-02-16, commit 600f36141d6ae9a9b47ad723fa72bc836195e858, tests: `cargo test --test phase04_import_export_format --test phase04_import_export_format_doc -- --test-threads=1` pass)
-- [ ] Produce migration cookbook examples for single-tenant and multi-tenant operators.
+- [x] Produce migration cookbook examples for single-tenant and multi-tenant operators. (done 2026-02-16, commit ad8a7f4285ffbeac407d97110baaf43bfab52c11, tests: `cargo test --test phase04_migration_cookbook_examples --test phase04_migration_cookbook_examples_doc -- --test-threads=1` pass)
 
 ### Track D — Operational maturity
 - [ ] Add SLO gate automation to release pipelines (latency, error-rate, saturation, cost).
