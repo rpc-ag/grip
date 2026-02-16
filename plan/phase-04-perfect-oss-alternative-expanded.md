@@ -41,7 +41,7 @@
 ## 3) Workstreams expanded into execution tracks
 ### Track A — Platform governance
 - [x] Implement workspace/project hierarchy model with immutable ownership relationships. (done 2026-02-16, commit 4004f27d7fff7330ec05ff7c52008cbdd4f8430c, tests: `cargo test --test phase04_workspace_project_hierarchy --test phase04_workspace_project_hierarchy_doc -- --test-threads=1` pass; `cargo test domain::id::tests -- --test-threads=1` pass)
-- [ ] Add RBAC role templates and custom policy bindings with audit logging.
+- [x] Add RBAC role templates and custom policy bindings with audit logging. (done 2026-02-16, commit eb0fe0c8be44e15b98a2507923c9c2326719437b, tests: `cargo test --test phase04_rbac_policy_bindings --test phase04_rbac_policy_bindings_doc -- --test-threads=1` pass)
 - [ ] Implement scoped token issuance, expiry policies, and automatic rotation workflows.
 - [ ] Add compliance export surfaces (audit stream, signed audit snapshots, retention controls).
 - [ ] Add control-plane idempotency model (`RequestId`, idempotency key, `24h` dedup window, conflict-on-payload-mismatch semantics).
