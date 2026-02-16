@@ -116,7 +116,7 @@
 
 ### Docs / Developer Experience
 - [x] Ticket: Publish telemetry schema doc — Deliverable: metric names, labels, and cardinality rules — Verify: reviewed by platform/ops. (done 2026-02-16, commit 1a0c81ed5fca0bf4c76107e8298a5ffce16f3e2f, tests: `cargo test --test phase03_telemetry_schema_doc -- --test-threads=1` pass)
-- [ ] Ticket: Document degraded introspection runbook — Deliverable: operational response guide — Verify: on-call dry run.
+- [x] Ticket: Document degraded introspection runbook — Deliverable: operational response guide — Verify: on-call dry run. (done 2026-02-16, commit 6cc02e6cbf9dd98d6c8a06f91e492bc7d556eac6, tests: `cargo test --test phase03_degraded_introspection_runbook --test phase03_degraded_introspection_oncall_dry_run_runner --test introspection_failure_isolation --test introspection_failure_isolation_doc --test phase03_alert_fire_drill -- --test-threads=1` pass; `bash scripts/phase03-degraded-introspection-oncall-dry-run.sh` pass)
 - [ ] Ticket: Document fuzz/property ownership — Deliverable: triage and regression policy — Verify: referenced in CONTRIBUTING.
 
 ## 6) Dependencies
