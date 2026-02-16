@@ -1,72 +1,30 @@
 # Phase 04 — Perfect OSS Alternative (Target-State) (Expanded)
 
 > Source: phase-04-perfect-oss-alternative.md
-> Last expanded: 2026-02-12
+> Last expanded: 2026-02-13
 > Intent: This document expands the original phase with execution details. It does not change scope.
 
-## 0) Original phase (verbatim)
-```markdown
-# Phase 04 — Perfect OSS Alternative (Target-State)
-
-## Executive intent
-- Evolve Grip from a strong OSS tunnel into a best-in-class, production-native open platform that can exceed ngrok for self-hosted control, transparency, and extensibility.
-- Preserve MVP ergonomics while adding enterprise-grade reliability, governance, and ecosystem compatibility.
-
-## Target-state outcomes
-- Multi-tenant, policy-driven platform with project/workspace isolation and auditable RBAC.
-- Multi-region edge topology with weighted routing and disaster recovery workflows.
-- Advanced endpoint products: HTTP/TCP/TLS, wildcard/custom domains, policy hooks, and traffic controls.
-- Rich ecosystem compatibility: migration tooling, compatibility profile for common ngrok workflows, SDK/API stability guarantees.
-- Operational excellence: automated SLO gating, chaos-tested resilience, replay/introspection workflows that remain non-disruptive.
-
-### Definition of Done
-- [ ] Production topology supports horizontal scale and region failover with tested runbooks.
-- [ ] Full token/session governance includes scope-based credentials, audit logs, and rotation policy automation.
-- [ ] Observability stack provides cost-safe high-cardinality controls and standardized telemetry contracts.
-- [ ] Platform compatibility report published for migration scenarios and known gaps.
-- [ ] Performance/security gates pass under prolonged adversarial and failure-injection test suites.
-
-## Scope
-### In scope
-- Enterprise-grade control plane and governance.
-- Multi-region edge architecture and resilience.
-- Advanced developer productivity and migration path tooling.
-- SLO/SLA-aligned operational hardening.
-
-### Out of scope
-- Proprietary lock-in behaviors that reduce OSS portability.
-- Features that violate bounded-resource/no-panic core constraints.
-
-## Strategic workstreams
-1. **Platform Governance**
-   - Workspaces, teams, scoped tokens, audit trails, policy engine.
-2. **Global Reliability**
-   - Region-aware routing, failover orchestration, state convergence, recovery drills.
-3. **Compatibility + Migration**
-   - CLI/API compatibility profile, migration assistant, declarative tunnel configs.
-4. **Operational Maturity**
-   - Automated release gates, cost/latency budgets, proactive anomaly detection.
-5. **Extensibility**
-   - Stable plugin/event hooks for auth, policy checks, and endpoint lifecycle integrations.
-
-## Guardrails
-- Any added feature must preserve deterministic overload behavior and explicit backpressure.
-- Observability and introspection remain bounded and optional relative to data-plane success.
-- Security-sensitive features require threat model updates and redaction-by-default logging.
-```
+## 0) Source Snapshot
+- Canonical source is the corresponding non-expanded phase file listed in the header.
+- This expanded plan is the execution source of truth and includes CTO decisions dated 2026-02-13.
 
 ## 1) Scope expansion and delivery framing
 - This phase is a long-horizon product and platform scale-up rather than a single release train.
-- Work should execute in capability increments (governance, multi-region, migration, ops hardening, extensibility), each independently releasable.
+- Work executes in capability increments (governance, multi-region, migration, ops hardening, extensibility), each independently releasable.
 - Backward compatibility for existing OSS workflows is mandatory at each increment.
+- Developer experience quality is a first-class release gate: actionable diagnostics and trustworthy live status are required.
 
 ## 2) Architecture implications (Rust-first)
 - **Control-plane partitioning**
   - Introduce explicit tenant/workspace ownership boundaries in all control-plane entities.
   - Require authenticated identity context (`actor_id`, `workspace_id`, `project_id`) on every mutating API call.
+  - Require idempotency identity on every mutating API call (`RequestId` + idempotency key + dedup window).
 - **Policy evaluation path**
   - Add a policy engine interface with deterministic timeout and fallback semantics.
   - Policy checks must be side-effect free on timeout/error (deny-by-default unless explicitly configured otherwise).
+- **Diagnostics and operator UX**
+  - Keep operator-facing failures on structured diagnostics (`miette`) with stable codes/help text.
+  - Maintain interactive status/operations surfaces (`ratatui`) for real-time confidence during incidents and migration.
 - **Global routing and edge topology**
   - Add region-aware edge registry with weighted endpoint routing and health-state convergence.
   - Route decision contracts must expose reason codes for debugging and auditability.
@@ -75,20 +33,25 @@
   - Failover workflow must prioritize control-plane correctness over temporary data-plane throughput peaks.
 - **Plugin/event extensibility**
   - Define stable versioned hook contracts and capability negotiation.
-  - Isolate plugins out-of-process where feasible; enforce resource quotas and timeout budgets.
+  - Isolate plugins out-of-process with explicit IPC contracts; enforce resource quotas and timeout budgets.
+  - Runtime must be able to terminate plugin workers independently without impacting core transport path.
+- **Async observability contract**
+  - Preserve mandatory spawn instrumentation (`task_name`, `parent_id`) for every runtime task, including plugin and policy workers.
 
 ## 3) Workstreams expanded into execution tracks
 ### Track A — Platform governance
-- [ ] Implement workspace/project hierarchy model with immutable ownership relationships.
+- [x] Implement workspace/project hierarchy model with immutable ownership relationships. (done 2026-02-16, commit 4004f27d7fff7330ec05ff7c52008cbdd4f8430c, tests: `cargo test --test phase04_workspace_project_hierarchy --test phase04_workspace_project_hierarchy_doc -- --test-threads=1` pass; `cargo test domain::id::tests -- --test-threads=1` pass)
 - [ ] Add RBAC role templates and custom policy bindings with audit logging.
 - [ ] Implement scoped token issuance, expiry policies, and automatic rotation workflows.
 - [ ] Add compliance export surfaces (audit stream, signed audit snapshots, retention controls).
+- [ ] Add control-plane idempotency model (`RequestId`, idempotency key, `24h` dedup window, conflict-on-payload-mismatch semantics).
 
 ### Track B — Multi-region reliability
-- [ ] Build region registry and health dissemination channel with bounded staleness targets.
+- [ ] Build region registry and health dissemination channel with p99 propagation `<= 5s` and stale-health cutoff at `15s`.
 - [ ] Implement weighted routing strategy supporting failover tiers and brownout behavior.
 - [ ] Add DR runbook automation for region evacuation, traffic cutover, and rejoin.
 - [ ] Validate recovery-point/recovery-time objectives via scheduled game days.
+- [ ] Validate consistency contract by data class (strong/eventual/non-replicated) under partition/failover tests.
 
 ### Track C — Compatibility and migration
 - [ ] Publish compatibility profile covering core ngrok CLI/API workflows and known deltas.
@@ -99,19 +62,22 @@
 ### Track D — Operational maturity
 - [ ] Add SLO gate automation to release pipelines (latency, error-rate, saturation, cost).
 - [ ] Implement chaos suite for dependency outages, region partition, and control-plane overload.
-- [ ] Add budget alarms with progressive enforcement (warn → block) and exception workflow.
+- [ ] Add budget alarms with fixed governance: warn-only calibration for first 14 days per new gate, then hard-block; exception workflow follows dual-approval, 7-day TTL, max-2-active-exceptions policy.
 - [ ] Standardize incident telemetry bundles for postmortem reproducibility.
+- [ ] Keep environment-aware observability profile split (production JSON, local pretty + runtime console tooling).
+- [ ] Maintain interactive operator status UX (`ratatui`) for live system confidence during rollout/failover.
 
 ### Track E — Extensibility
 - [ ] Define versioned hook lifecycle (`pre_auth`, `post_auth`, `policy_eval`, `endpoint_lifecycle`).
 - [ ] Ship plugin SDK contracts with compatibility tests and semver policy.
-- [ ] Add sandbox and quota enforcement for extension execution.
+- [ ] Add process-boundary IPC protocol and sandbox/quota enforcement for extension execution.
 - [ ] Provide extension certification checklist (security, latency, resource profile).
 
 ## 4) Dependencies
 - Requires completion and stable operation of Phases 01–03 foundations.
 - Requires production observability baseline with cost/cardinality controls.
 - Requires deployment infrastructure supporting multi-region topology and game-day execution.
+- Requires continued support for: `miette`, `ratatui`, `rkyv`/`bytecheck`, `sharded-slab`, and async runtime diagnostics tooling.
 
 ## 5) Risks and mitigations
 - **Risk:** Multi-region control-plane complexity creates consistency bugs.
@@ -121,7 +87,7 @@
 - **Risk:** Compatibility ambitions expand scope uncontrollably.
   - **Mitigation:** Publish compatibility tiers and ship to tiered milestones with clear exclusions.
 - **Risk:** Operational gates block delivery due to immature metrics.
-  - **Mitigation:** Introduce staged gate strictness with calibration windows and baseline tracking.
+  - **Mitigation:** Introduce staged gate strictness with a fixed 14-day calibration window per new gate before hard-block enforcement, with baseline tracking.
 
 ## 6) Suggested milestone sequence
 1. Governance baseline + audit logging (single-region).
@@ -139,19 +105,52 @@
 
 ## 8) Rollout and migration strategy
 - Use progressive enablement by workspace tier (internal → design partners → broad OSS operators).
-- Keep compatibility shims available for at least one minor-version window after each breaking delta announcement.
-- Use feature flags for policy/plugin paths with fast-disable controls.
+- Keep compatibility shims available for one full minor-version window after each breaking delta announcement.
+- Use feature flags for policy/plugin paths with fast-disable controls (disable propagation <=60 seconds, no process restart required).
 - Publish operator runbooks and upgrade guides before each milestone reaches default-on.
 
-## 9) Open questions (with defaults)
-- Q: What compatibility tier is mandatory for declaring parity with common ngrok workflows?
-  - Default: Tier-1 covers core tunnel lifecycle, auth, domain binding, and traffic inspection commands.
-- Q: What RTO/RPO targets are required for OSS and enterprise reference deployments?
-  - Default: start with RTO ≤ 15 minutes and RPO ≤ 5 minutes for control-plane metadata.
-- Q: What extension security model is minimum viable for third-party plugins?
-  - Default: signed packages, explicit capability grants, timeout + memory quotas, and deny-by-default network access.
+## 9) Decisions (CTO, 2026-02-13)
+- Compatibility parity declaration requires Tier-1.
+  - Tier-1 scope: core CLI lifecycle/auth workflows, control API lifecycle parity, domain binding parity, migration docs for known deltas.
+  - Tier-1 parity gate: 100% pass on P0 compatibility scenarios and >=98% pass across full Tier-1 matrix.
+- DR targets are fixed by deployment reference:
+  - OSS reference: `RTO <= 30m`, `RPO <= 15m`.
+  - Enterprise reference: `RTO <= 10m`, `RPO <= 5m`.
+- Minimum viable extension security model is fixed:
+  - out-of-process execution only
+  - signed packages/manifests and explicit capability grants
+  - deny-by-default network egress
+  - CPU/memory/time quotas with kill-on-timeout
+  - audit log for each policy/plugin invocation and decision
+- Non-negotiable operator UX baseline is fixed:
+  - structured diagnostics with stable code/remediation text
+  - live status view showing saturation/degraded state
+  - one-command diagnostics bundle export
+  - clear degraded/failover reason visibility in CLI and logs
+- Workspace-tier rollout progression policy is fixed:
+  - `internal -> design partners` requires minimum 7 days with no Sev-1 incidents attributable to new capability and all release-blocking SLO gates green
+  - `design partners -> broad OSS` requires minimum 14 days, at least 3 distinct partner tenants, no Sev-1 incidents, and no open release-blocking defects
+- Operational gate exception policy is fixed:
+  - hard-block gates may be bypassed only via time-bound exception with dual approval (engineering owner + on-call SRE)
+  - exception TTL is maximum 7 days and requires explicit rollback plan + owner
+  - maximum 2 concurrent active exceptions per gate class
+- Operational gate calibration policy is fixed:
+  - each newly introduced hard-block gate runs in warn-only mode for 14 days before enforcement
+  - promotion to hard-block requires baseline tracking coverage for that gate class
+- Control-plane idempotency dedup policy is fixed:
+  - dedup retention window is `24h` for mutating API idempotency keys
+  - same key + same normalized request payload returns prior result
+  - same key + different normalized payload is rejected with conflict (`409`)
+- Region-health dissemination staleness policy is fixed:
+  - health-state propagation p99 between routing nodes must be `<= 5s`
+  - endpoint/region health older than `15s` is treated as stale and removed from primary routing set until refreshed
+- OSS default plugin/policy execution quotas are fixed:
+  - CPU cap `20%` per worker process
+  - memory cap `128 MiB` per worker process
+  - timeout budgets: `policy_eval <= 250ms`, other hook calls `<= 1s`, kill-on-timeout required
 
 ## 10) Hand-off notes
 - Preserve no-panic and bounded-resource invariants from foundational phases as non-negotiable constraints.
 - Treat compatibility docs and migration tooling as first-class deliverables, not post-release add-ons.
 - Keep policy/extensibility APIs versioned and stability-scoped to avoid ecosystem churn.
+- Do not regress mandatory task span metadata (`task_name`, `parent_id`) or hot-path serialization/allocation constraints (`rkyv` validation + pooled buffers).
