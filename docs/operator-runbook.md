@@ -57,3 +57,4 @@ For degraded introspection incident response and on-call dry-run procedures, use
 For region evacuation, traffic cutover, and rejoin dry-run automation, use:
 
 - `docs/phase04-dr-runbook-automation.md`
+- `docs/phase04-dr-game-day-validation.md`

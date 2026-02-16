@@ -1,6 +1,7 @@
 pub mod compliance_export;
 pub mod control_plane_idempotency;
 pub mod connection_fsm;
+pub mod dr_game_day;
 pub mod id;
 pub mod region_registry;
 pub mod rbac;
