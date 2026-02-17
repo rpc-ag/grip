@@ -37,6 +37,7 @@ curl -sS \
 ```bash
 curl -sS \
   -H "Authorization: Bearer dev-token" \
+  -H "Idempotency-Key: selfhost-create-1" \
   -H "Content-Type: application/json" \
   -d '{"name":"selfhost","protocol":"http","destination_port":3000}' \
   http://127.0.0.1:8787/v1/tunnels
@@ -47,10 +48,18 @@ curl -sS \
 
 curl -sS -X DELETE \
   -H "Authorization: Bearer dev-token" \
+  -H "Idempotency-Key: selfhost-delete-1" \
   http://127.0.0.1:8787/v1/tunnels/tnl_00000001
 ```
 
-5. Stop deployment:
+5. Simulate edge-to-local forwarding:
+
+```bash
+curl -sS \
+  http://127.0.0.1:8787/tunnel/tnl_00000001/healthz?source=self-host
+```
+
+6. Stop deployment:
 
 ```bash
 docker compose down
@@ -81,6 +90,7 @@ Use the same health and control API verification commands from Option A.
 - `GRIP_EDGE_PORT` (compose mapping)
 - `GRIP_SEED_OWNER_ID`
 - `GRIP_SEED_TOKEN`
+- `GRIP_TUNNEL_FORWARD_HOST` (host/IP that edge uses for local tunnel forwarding)
 
 ## Operational checks
 

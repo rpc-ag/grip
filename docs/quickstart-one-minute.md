@@ -44,6 +44,7 @@ curl -sS \
 ```bash
 curl -sS \
   -H "Authorization: Bearer dev-token" \
+  -H "Idempotency-Key: quickstart-create-1" \
   -H "Content-Type: application/json" \
   -d '{"name":"quickstart","protocol":"http","destination_port":3000}' \
   http://127.0.0.1:8787/v1/tunnels
@@ -53,14 +54,23 @@ curl -sS \
   http://127.0.0.1:8787/v1/tunnels
 ```
 
-5. Use CLI status surfaces:
+5. Forward test traffic through the edge tunnel path:
+
+```bash
+curl -sS \
+  http://127.0.0.1:8787/tunnel/<tunnel-id>/healthz?source=quickstart
+```
+
+The edge rewrites `/tunnel/<tunnel-id>/...` to the local tunnel destination port.
+
+6. Use CLI status surfaces:
 
 ```bash
 cargo run --bin grip -- status
 cargo run --bin grip -- status --live
 ```
 
-6. Stop local environment:
+7. Stop local environment:
 
 ```bash
 docker compose down

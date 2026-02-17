@@ -42,3 +42,4 @@ curl -sS \
 - `GRIP_EDGE_PORT`: host port published by compose.
 - `GRIP_SEED_OWNER_ID`: owner id for seeded development token.
 - `GRIP_SEED_TOKEN`: development bearer token for control API testing.
+- `GRIP_TUNNEL_FORWARD_HOST`: host/IP used by edge for `/tunnel/<id>/...` forwarding.
