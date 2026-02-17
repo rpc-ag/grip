@@ -2,6 +2,9 @@ use crate::error::RuntimeError;
 use crate::profile::CONFIG_PATH_ENV_VAR;
 use crate::runtime::actor::Actor;
 pub use crate::runtime::actor::{ActorRuntimeEvent, ShutdownMode, ShutdownSummary, WorkerKind};
+use crate::runtime::mailbox_mode::{MailboxMode, MailboxModeState};
+use crate::runtime::overload::{action_for_boundary, OverloadAction, OverloadBoundary};
+use crate::runtime::supervision::{decision_for_worker_failure, SupervisionDecision};
 use crate::runtime::task::spawn_task;
 use serde::Deserialize;
 use std::env;
@@ -223,16 +226,13 @@ fn parse_mailbox_capacity_profile(
 fn profile_name_from_capacities(
     capacities: ActorMailboxCapacities,
 ) -> Option<MailboxCapacityProfile> {
-    for profile in [
+    [
         MailboxCapacityProfile::Dev,
         MailboxCapacityProfile::Default,
         MailboxCapacityProfile::HighThroughput,
-    ] {
-        if capacities == ActorMailboxCapacities::for_profile(profile) {
-            return Some(profile);
-        }
-    }
-    None
+    ]
+    .into_iter()
+    .find(|&profile| capacities == ActorMailboxCapacities::for_profile(profile))
 }
 
 fn unknown_value_display(value: &str) -> String {
@@ -327,27 +327,93 @@ impl ActorGraphSupervisor {
                 ),
             })?;
 
+        let mode = worker.mode.mode();
+        if !mode.accepts_new() {
+            return Err(RuntimeError::OperatorFailure {
+                message: format!(
+                    "actor `{}` mailbox rejects new control messages while mode={mode}",
+                    worker_kind.task_name()
+                ),
+            });
+        }
+
         worker
             .control_tx
             .try_send(WorkerControlMessage::Probe)
             .map_err(|source| match source {
-                mpsc::error::TrySendError::Full(_) => RuntimeError::MailboxOverflow {
-                    actor: worker_kind,
-                    capacity: worker.capacity,
-                },
+                mpsc::error::TrySendError::Full(_) => {
+                    match action_for_boundary(OverloadBoundary::ControlPlaneMailbox(worker_kind)) {
+                        OverloadAction::Reject => RuntimeError::MailboxOverflow {
+                            actor: worker_kind,
+                            capacity: worker.capacity,
+                        },
+                        action => RuntimeError::OperatorFailure {
+                            message: format!(
+                                "control-plane overload policy mismatch for actor `{}`: expected reject, observed {action:?}",
+                                worker_kind.task_name()
+                            ),
+                        },
+                    }
+                }
                 mpsc::error::TrySendError::Closed(_) => RuntimeError::OperatorFailure {
                     message: format!(
-                        "cannot send control message because actor `{}` mailbox is closed",
-                        worker_kind.task_name()
+                        "cannot send control message because actor `{}` mailbox is closed (mode={mode})",
+                        worker_kind.task_name(),
                     ),
                 },
             })
     }
 
-    pub async fn shutdown(self) -> Result<(), RuntimeError> {
+    pub fn begin_draining(&mut self) -> Result<(), RuntimeError> {
+        for worker in &mut self.workers {
+            transition_mailbox_mode(worker.kind, &mut worker.mode, MailboxMode::Draining)?;
+        }
+        Ok(())
+    }
+
+    pub fn reject_new_mail(&mut self) -> Result<(), RuntimeError> {
+        for worker in &mut self.workers {
+            transition_mailbox_mode(worker.kind, &mut worker.mode, MailboxMode::RejectingNew)?;
+        }
+        Ok(())
+    }
+
+    pub fn worker_mailbox_mode(&self, worker_kind: WorkerKind) -> Option<MailboxMode> {
+        self.workers
+            .iter()
+            .find(|worker| worker.kind == worker_kind)
+            .map(|worker| worker.mode.mode())
+    }
+
+    pub async fn shutdown(mut self) -> Result<(), RuntimeError> {
+        self.prepare_for_shutdown()?;
         self.shutdown_coordinator
             .shutdown(self.workers, &self.event_tx)
             .await
+    }
+
+    fn prepare_for_shutdown(&mut self) -> Result<(), RuntimeError> {
+        for worker in &mut self.workers {
+            match worker.mode.mode() {
+                MailboxMode::Running => {
+                    transition_mailbox_mode(worker.kind, &mut worker.mode, MailboxMode::Draining)?;
+                    transition_mailbox_mode(
+                        worker.kind,
+                        &mut worker.mode,
+                        MailboxMode::RejectingNew,
+                    )?;
+                }
+                MailboxMode::Draining => {
+                    transition_mailbox_mode(
+                        worker.kind,
+                        &mut worker.mode,
+                        MailboxMode::RejectingNew,
+                    )?;
+                }
+                MailboxMode::RejectingNew | MailboxMode::Stopped => {}
+            }
+        }
+        Ok(())
     }
 }
 
@@ -392,27 +458,45 @@ impl ShutdownCoordinator {
 
         for worker in workers {
             if !worker.join.is_finished() {
-                worker.join.abort();
-                let _ = worker.join.await;
-                timed_out_workers.push(worker.kind);
+                let WorkerHandle {
+                    kind,
+                    mut mode,
+                    control_tx: _,
+                    shutdown: _,
+                    join,
+                    capacity: _,
+                } = worker;
+                join.abort();
+                let _ = join.await;
+                transition_mailbox_mode(kind, &mut mode, MailboxMode::Stopped)?;
+                timed_out_workers.push(kind);
                 continue;
             }
 
-            worker
-                .join
-                .await
+            let WorkerHandle {
+                kind,
+                mut mode,
+                control_tx: _,
+                shutdown: _,
+                join,
+                capacity: _,
+            } = worker;
+            join.await
                 .map_err(|source| RuntimeError::OperatorFailure {
                     message: format!(
                         "worker `{}` failed to join cleanly: {source}",
-                        worker.kind.task_name()
+                        kind.task_name()
                     ),
                 })?
                 .map_err(|source| RuntimeError::OperatorFailure {
                     message: format!(
-                        "worker `{}` exited with runtime error: {source}",
-                        worker.kind.task_name()
+                        "{}; supervision_decision={}",
+                        runtime_exit_message(kind, source),
+                        format_supervision_decision(kind)
                     ),
                 })?;
+
+            transition_mailbox_mode(kind, &mut mode, MailboxMode::Stopped)?;
             stopped_workers += 1;
         }
 
@@ -441,9 +525,47 @@ impl ShutdownCoordinator {
     }
 }
 
+fn runtime_exit_message(worker: WorkerKind, source: RuntimeError) -> String {
+    format!(
+        "worker `{}` exited with runtime error: {source}",
+        worker.task_name()
+    )
+}
+
+fn format_supervision_decision(worker: WorkerKind) -> String {
+    match decision_for_worker_failure(worker, 1) {
+        Ok(SupervisionDecision::StopRuntimeFatal) => "stop_runtime_fatal".to_string(),
+        Ok(SupervisionDecision::RestartAfter { attempt, delay }) => {
+            format!(
+                "restart_after(attempt={attempt}, delay_ms={})",
+                delay.as_millis()
+            )
+        }
+        Ok(SupervisionDecision::Escalate { attempt }) => {
+            format!("escalate(attempt={attempt})")
+        }
+        Err(err) => format!("invalid_policy({err})"),
+    }
+}
+
+fn transition_mailbox_mode(
+    worker_kind: WorkerKind,
+    mode: &mut MailboxModeState,
+    next: MailboxMode,
+) -> Result<(), RuntimeError> {
+    mode.transition(next)
+        .map_err(|source| RuntimeError::OperatorFailure {
+            message: format!(
+                "invalid mailbox mode transition for actor `{}`: {source}",
+                worker_kind.task_name()
+            ),
+        })
+}
+
 struct WorkerHandle {
     kind: WorkerKind,
     capacity: usize,
+    mode: MailboxModeState,
     control_tx: mpsc::Sender<WorkerControlMessage>,
     shutdown: Option<oneshot::Sender<()>>,
     join: JoinHandle<Result<(), RuntimeError>>,
@@ -529,6 +651,7 @@ async fn spawn_worker<A: Actor>(
     Ok(WorkerHandle {
         kind,
         capacity,
+        mode: MailboxModeState::new(),
         control_tx,
         shutdown: Some(shutdown_tx),
         join,

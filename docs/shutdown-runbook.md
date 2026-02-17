@@ -33,6 +33,29 @@ This runbook defines step-by-step operator actions for graceful and forced shutd
    - restart service and confirm health
    - open follow-up issue for workers that missed graceful drain budget
 
+## Shutdown State Diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running
+    Running --> DrainRequested: SIGTERM / cancellation token
+    DrainRequested --> Draining: fanout cancellation to workers
+    Draining --> GracefulStopped: all workers stopped before deadline
+    Draining --> ForcedTimeout: deadline exceeded
+    ForcedTimeout --> ForceKill: SIGKILL / orchestrator force-stop
+    GracefulStopped --> [*]
+    ForceKill --> [*]
+```
+
+State interpretation:
+
+- `Running`: runtime accepts new control-plane work.
+- `DrainRequested`: shutdown signal accepted and cancellation fanout started.
+- `Draining`: runtime rejects new work and waits for workers to stop.
+- `GracefulStopped`: all workers stopped before timeout budget.
+- `ForcedTimeout`: one or more workers missed drain deadline.
+- `ForceKill`: operator/orchestrator enforces hard stop.
+
 ## Staging Dry-Run Record
 
 - Dry-run date: `2026-02-13`

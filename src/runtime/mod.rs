@@ -1,6 +1,15 @@
 pub mod actor;
 pub mod actor_graph;
 pub mod async_debug;
+pub mod budget;
+pub mod budget_invariants;
+pub mod fairness;
+pub mod ingress;
+pub mod isolation_pool;
+pub mod mailbox_mode;
 pub mod observability;
+pub mod overload;
+pub mod saturation;
 pub mod soak;
+pub mod supervision;
 pub mod task;

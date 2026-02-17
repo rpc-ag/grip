@@ -1,4 +1,5 @@
 use grip::cli::validation::CliValidationError;
+use grip::control_api::ControlApiError;
 use grip::domain::connection_fsm::{transition, ConnEvent, ConnState};
 use grip::domain::id::ConnectionId;
 use grip::error::{DomainError, GripError, RuntimeError, TransportError};
@@ -74,4 +75,12 @@ fn transport_error_maps_to_top_level_and_preserves_io_source() {
         chain.iter().any(|item| item == "connection refused"),
         "expected io source in chain: {chain:?}"
     );
+}
+
+#[test]
+fn control_api_idempotency_error_exposes_stable_diagnostic_code_and_exit_class() {
+    let err = GripError::from(ControlApiError::IdempotencyPayloadConflict);
+    let code = err.code().expect("code should exist").to_string();
+    assert_eq!(code, "grip::control_api::idempotency_payload_conflict");
+    assert_eq!(err.exit_code(), 10);
 }

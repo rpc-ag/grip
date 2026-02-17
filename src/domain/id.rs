@@ -106,9 +106,7 @@ mod tests {
         );
         assert_eq!(
             TokenId::try_from(0_u64),
-            Err(IdValidationError::Zero {
-                id_type: "TokenId"
-            })
+            Err(IdValidationError::Zero { id_type: "TokenId" })
         );
         assert_eq!(
             TunnelId::try_from(0_u64),

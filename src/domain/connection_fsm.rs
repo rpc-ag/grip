@@ -34,10 +34,10 @@ const TRANSITION_TABLE: [[Option<ConnState>; 4]; 5] = [
     ],
     // Handshaking
     [
-        Some(ConnState::Active), // HandshakeOk
-        Some(ConnState::Closed), // HandshakeErr
+        Some(ConnState::Active),   // HandshakeOk
+        Some(ConnState::Closed),   // HandshakeErr
         Some(ConnState::Draining), // BeginDrain
-        None,                    // ClosedAck
+        None,                      // ClosedAck
     ],
     // Active
     [
@@ -48,10 +48,10 @@ const TRANSITION_TABLE: [[Option<ConnState>; 4]; 5] = [
     ],
     // Draining
     [
-        None,                    // HandshakeOk
-        None,                    // HandshakeErr
+        None,                      // HandshakeOk
+        None,                      // HandshakeErr
         Some(ConnState::Draining), // BeginDrain (idempotent)
-        Some(ConnState::Closed), // ClosedAck
+        Some(ConnState::Closed),   // ClosedAck
     ],
     // Closed
     [
@@ -63,10 +63,8 @@ const TRANSITION_TABLE: [[Option<ConnState>; 4]; 5] = [
 ];
 
 pub fn transition(from: ConnState, event: ConnEvent) -> Result<ConnState, IllegalTransitionError> {
-    TRANSITION_TABLE[state_index(from)][event_index(event)].ok_or(IllegalTransitionError {
-        from,
-        event,
-    })
+    TRANSITION_TABLE[state_index(from)][event_index(event)]
+        .ok_or(IllegalTransitionError { from, event })
 }
 
 fn state_index(state: ConnState) -> usize {
@@ -90,9 +88,7 @@ fn event_index(event: ConnEvent) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        transition, ConnEvent, ConnState, IllegalTransitionError, TRANSITION_TABLE,
-    };
+    use super::{transition, ConnEvent, ConnState, IllegalTransitionError, TRANSITION_TABLE};
 
     const STATES: [ConnState; 5] = [
         ConnState::Init,
@@ -113,7 +109,8 @@ mod tests {
         for state in STATES {
             for event in EVENTS {
                 let result = transition(state, event);
-                let expected = TRANSITION_TABLE[super::state_index(state)][super::event_index(event)];
+                let expected =
+                    TRANSITION_TABLE[super::state_index(state)][super::event_index(event)];
                 match expected {
                     Some(next) => assert_eq!(
                         result,

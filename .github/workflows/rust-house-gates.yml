@@ -52,13 +52,13 @@ jobs:
           set +e
           mkdir -p ci-artifacts
 
-          cargo test --test shutdown_coordinator -- --nocapture 2>&1 | tee ci-artifacts/shutdown_coordinator.log
+          cargo test --profile ci-overflow --test shutdown_coordinator -- --nocapture --test-threads=1 2>&1 | tee ci-artifacts/shutdown_coordinator.log
           SHUTDOWN_EXIT=${PIPESTATUS[0]}
 
-          cargo test --test actor_overflow -- --nocapture 2>&1 | tee ci-artifacts/actor_overflow.log
+          cargo test --profile ci-overflow --test actor_overflow -- --nocapture --test-threads=1 2>&1 | tee ci-artifacts/actor_overflow.log
           OVERFLOW_EXIT=${PIPESTATUS[0]}
 
-          cargo test --all-targets
+          cargo test --profile ci-overflow --all-targets -- --test-threads=1
           ALL_TESTS_EXIT=$?
 
           if [ "$SHUTDOWN_EXIT" -ne 0 ] || [ "$OVERFLOW_EXIT" -ne 0 ] || [ "$ALL_TESTS_EXIT" -ne 0 ]; then
