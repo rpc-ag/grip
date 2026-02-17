@@ -1,0 +1,99 @@
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.67s
+     Running tests/metrics_dashboard_compatibility.rs (target/debug/deps/metrics_dashboard_compatibility-a8d47f2ed94528b7)
+
+running 2 tests
+test new_dashboards_can_read_observability_schema_version ... ok
+test old_dashboards_keep_working_with_existing_metric_queries ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/metrics_schema_snapshot.rs (target/debug/deps/metrics_schema_snapshot-46f161537c4e585e)
+
+running 2 tests
+test metrics_emitters_record_decode_success_and_classed_errors ... ok
+test metrics_schema_snapshot_matches_centralized_descriptor_contract ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_metric_label_policy.rs (target/debug/deps/phase03_metric_label_policy-f8c8c41b7ff6c662)
+
+running 2 tests
+test metric_label_policy_accepts_only_allowlisted_keys_and_values ... ok
+test metric_label_policy_blocks_dynamic_unknown_and_duplicate_labels ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_metrics_latency_docs.rs (target/debug/deps/phase03_metrics_latency_docs-8a9b412e8030a669)
+
+running 1 test
+test phase03_metrics_label_policy_and_latency_docs_cover_contracts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_telemetry_schema_doc.rs (target/debug/deps/phase03_telemetry_schema_doc-16e61864ef7be6fa)
+
+running 1 test
+test phase03_telemetry_schema_doc_covers_metric_names_labels_cardinality_and_review_record ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_observability_instrumentation_closure_doc.rs (target/debug/deps/phase04_observability_instrumentation_closure_doc-2b549c12d854fa52)
+
+running 1 test
+test phase04_observability_instrumentation_closure_doc_covers_items_21_24_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_observability_instrumentation_closure_runner.rs (target/debug/deps/phase04_observability_instrumentation_closure_runner-6409f8b6baa48da6)
+
+running 1 test
+test phase04_observability_instrumentation_closure_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_observability_profile_split.rs (target/debug/deps/phase04_observability_profile_split-852f58cbde3bff33)
+
+running 3 tests
+test phase04_observability_profile_split_allows_runtime_console_opt_in_without_changing_formats ... ok
+test phase04_observability_profile_split_keeps_console_disabled_for_non_truthy_opt_in ... ok
+test phase04_observability_profile_split_preserves_production_json_and_local_pretty_defaults ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_observability_profile_split_doc.rs (target/debug/deps/phase04_observability_profile_split_doc-52db3bd9c3d9197e)
+
+running 1 test
+test phase04_observability_profile_split_doc_covers_profile_policy_and_verification ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_observability_profile_split_runner.rs (target/debug/deps/phase04_observability_profile_split_runner-f369ae986cc086bf)
+
+running 1 test
+test phase04_observability_profile_split_runner_executes_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/spawn_instrumentation.rs (target/debug/deps/spawn_instrumentation-ef8ac2c0e9c0cb0d)
+
+running 9 tests
+test persistence_tasks_emit_task_name_and_parent_id_fields ... ok
+test phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+test runtime_task_span_name_is_centralized_in_spawn_wrapper_module ... ok
+test spawn_wrapper_emits_non_root_parent_id_with_parent_span ... ok
+test spawn_wrapper_emits_root_parent_id_without_parent_span ... ok
+test spawn_wrapper_rejects_empty_task_name ... ok
+test tracing_validator_rejects_runtime_task_missing_parent_id ... ok
+test tracing_validator_rejects_runtime_task_missing_task_name ... ok
+test transport_and_persistence_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/spawn_instrumentation_doc.rs (target/debug/deps/spawn_instrumentation_doc-19021e2a5e7d347d)
+
+running 1 test
+test spawn_instrumentation_doc_covers_phase_03_enforcement_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

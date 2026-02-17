@@ -1,0 +1,106 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (target/debug/deps/grip-bed97c9eb9b92903)
+
+running 4 tests
+test domain::id::tests::out_of_range_value_is_rejected_for_all_newtypes ... ok
+test domain::id::tests::serde_rejects_zero_and_out_of_range_values ... ok
+test domain::id::tests::serde_roundtrip_uses_stable_numeric_encoding ... ok
+test domain::id::tests::zero_value_is_rejected_for_all_newtypes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/deps/grip-bed97c9eb9b92903)
+
+running 1 test
+test runtime::actor_graph::tests::core_workers_compile_against_actor_trait ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 87 filtered out; finished in 0.00s
+
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.95s
+     Running tests/actor_overflow.rs (target/debug/deps/actor_overflow-df1d91ff4561d5ef)
+
+running 2 tests
+test actor_mailbox_overflow_maps_to_deterministic_error_code_per_actor ... ok
+test overflow_harness_fills_inboxes_to_capacity_with_stable_memory ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/actor_skeleton_graph.rs (target/debug/deps/actor_skeleton_graph-0a6908a745186a87)
+
+running 1 test
+test actor_graph_starts_workers_in_order_and_shuts_down_gracefully ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/error_taxonomy.rs (target/debug/deps/error_taxonomy-045b83f7ecddc48f)
+
+running 5 tests
+test cli_validation_error_exposes_stable_diagnostic_code_and_exit_class ... ok
+test domain_error_maps_to_top_level_and_preserves_source_chain ... ok
+test illegal_transition_maps_to_domain_code ... ok
+test runtime_error_exposes_runtime_exit_class ... ok
+test transport_error_maps_to_top_level_and_preserves_io_source ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/operator_error_snapshot.rs (target/debug/deps/operator_error_snapshot-a33a898b25c67402)
+
+running 3 tests
+test snapshot_domain_invalid_id_error ... ok
+test snapshot_runtime_mailbox_overflow_error ... ok
+test snapshot_runtime_shutdown_timeout_error ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/overload_response_mapping.rs (target/debug/deps/overload_response_mapping-10e7b7e300d267cf)
+
+running 4 tests
+test ingress_overload_maps_to_explicit_response_contract ... ok
+test non_overload_paths_do_not_emit_overload_mappings ... ok
+test persistence_queue_overflow_maps_to_explicit_status_and_code ... ok
+test replay_backpressure_timeout_maps_to_explicit_status_and_code ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/phase01_runtime_foundation_core_doc.rs (target/debug/deps/phase01_runtime_foundation_core_doc-d7f6b6f26281c429)
+
+running 1 test
+test phase01_runtime_foundation_core_doc_covers_tasks_84_through_89_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_foundation_core_runner.rs (target/debug/deps/phase01_runtime_foundation_core_runner-04c204e1856e4921)
+
+running 1 test
+test phase01_runtime_foundation_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/shutdown_coordinator.rs (target/debug/deps/shutdown_coordinator-d0fa72ee4df693d7)
+
+running 4 tests
+test shutdown_coordinator_reports_graceful_summary ... ok
+test shutdown_coordinator_returns_timeout_for_stuck_worker ... ok
+test shutdown_race_with_inflight_commands_finishes_without_deadlock ... ok
+test shutdown_race_with_inflight_commands_preserves_timeout_cancellation_outcome ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/typestate_api.rs (target/debug/deps/typestate_api-3f78a2f83db09039)
+
+running 2 tests
+test invalid_typestate_transitions_fail_to_compile ...     Checking grip-tests v0.0.0 (/Users/tufan/go/src/github.com/rpc-ag/grip/target/tests/trybuild/grip)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+
+
+test tests/ui/typestate_begin_draining_from_handshaking.rs ... ok
+test tests/ui/typestate_double_activate.rs ... ok
+
+
+ok
+test legal_typestate_flow_is_available ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+

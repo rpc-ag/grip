@@ -1,0 +1,53 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/overload_response_mapping.rs (target/debug/deps/overload_response_mapping-10e7b7e300d267cf)
+
+running 4 tests
+test ingress_overload_maps_to_explicit_response_contract ... ok
+test non_overload_paths_do_not_emit_overload_mappings ... ok
+test persistence_queue_overflow_maps_to_explicit_status_and_code ... ok
+test replay_backpressure_timeout_maps_to_explicit_status_and_code ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/persistence_queue_backpressure_table_doc.rs (target/debug/deps/persistence_queue_backpressure_table_doc-c4660dcbd6c72c68)
+
+running 2 tests
+test operator_runbook_links_phase02_persistence_queue_backpressure_doc ... ok
+test persistence_queue_backpressure_doc_includes_capacity_and_policy_matrix ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/persistence_write_actor.rs (target/debug/deps/persistence_write_actor-15807bb40aea3a08)
+
+running 4 tests
+test persistence_write_actor_commits_records_with_ordered_receipts ... ok
+test persistence_write_actor_normalizes_commit_policy_bounds ... ok
+test persistence_write_actor_rejects_zero_queue_capacity ... ok
+test persistence_write_actor_reports_deterministic_queue_overflow ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/phase02_persistence_replay_overload_core_doc.rs (target/debug/deps/phase02_persistence_replay_overload_core_doc-527ed370dbf66feb)
+
+running 1 test
+test phase02_persistence_replay_overload_core_doc_covers_tasks_96_through_98_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_persistence_replay_overload_core_runner.rs (target/debug/deps/phase02_persistence_replay_overload_core_runner-99ea3df1857d95c1)
+
+running 1 test
+test phase02_persistence_replay_overload_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/replay_chunk_streaming.rs (target/debug/deps/replay_chunk_streaming-b0982548d9cdd69d)
+
+running 4 tests
+test replay_stream_cancellation_stops_further_chunk_delivery ... ok
+test replay_stream_enforces_bounded_memory_limits_per_request ... ok
+test replay_stream_normalizes_low_request_bounds ... ok
+test replay_stream_reports_first_byte_metric_and_chunk_order ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.25s
+

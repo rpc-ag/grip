@@ -1,0 +1,39 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/introspection_execution_guards.rs (target/debug/deps/introspection_execution_guards-4ef0b4c39a4c34c0)
+
+running 3 tests
+test introspection_execution_config_rejects_invalid_values ... ok
+test introspection_execution_propagates_parent_cancellation_to_child_token ... ok
+test introspection_execution_times_out_long_running_tasks ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/introspection_execution_guards_doc.rs (target/debug/deps/introspection_execution_guards_doc-81198ae3a0d28b11)
+
+running 1 test
+test introspection_execution_guards_doc_covers_timeout_and_cancellation_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_introspection_budget_guards.rs (target/debug/deps/phase03_introspection_budget_guards-dfed8a82bc21e6e6)
+
+running 2 tests
+test introspection_budget_guards_reject_invalid_config_and_estimates ... ok
+test phase03_introspection_budget_guards_enforce_memory_cpu_and_release_behavior ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/phase03_introspection_budget_guards_doc.rs (target/debug/deps/phase03_introspection_budget_guards_doc-f8c2c2b80900c42e)
+
+running 1 test
+test phase03_introspection_budget_guards_doc_covers_admission_contract_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_introspection_budget_guards_runner.rs (target/debug/deps/phase03_introspection_budget_guards_runner-b6d0520e6e05ac4c)
+
+running 1 test
+test phase03_introspection_budget_guards_runner_executes_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

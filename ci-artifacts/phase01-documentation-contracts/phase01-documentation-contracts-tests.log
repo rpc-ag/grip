@@ -1,0 +1,79 @@
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.94s
+     Running tests/actor_ownership_adr.rs (target/debug/deps/actor_ownership_adr-27e5e9498602b376)
+
+running 1 test
+test actor_ownership_adr_documents_locking_rules_and_phase_index_link ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/adr_structure.rs (target/debug/deps/adr_structure-f146b782b1a48bca)
+
+running 1 test
+test adr_directory_has_index_and_template ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/global_resource_budget_adr.rs (target/debug/deps/global_resource_budget_adr-55b4a14d38557cdd)
+
+running 1 test
+test global_resource_budget_adr_publishes_contract_inputs_and_formulas ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lock_hierarchy_policy_doc.rs (target/debug/deps/lock_hierarchy_policy_doc-1971c9c95815e8c3)
+
+running 1 test
+test lock_hierarchy_policy_documents_global_order_and_no_await_rule ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/overload_tiering_adr.rs (target/debug/deps/overload_tiering_adr-0d8624404a425a78)
+
+running 1 test
+test overload_tiering_adr_defines_all_boundary_classes_and_invariants ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_actor_ownership_capacity_doc.rs (target/debug/deps/phase01_actor_ownership_capacity_doc-d4c54cb7ce6e81da)
+
+running 1 test
+test phase01_actor_ownership_architecture_note_documents_capacity_and_boundary_overload_contracts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_documentation_contracts_doc.rs (target/debug/deps/phase01_documentation_contracts_doc-ab77bbc983eb36d7)
+
+running 1 test
+test phase01_documentation_contracts_doc_covers_tasks_120_through_125_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_documentation_contracts_runner.rs (target/debug/deps/phase01_documentation_contracts_runner-425dfec0e38eedfd)
+
+running 1 test
+test phase01_documentation_contracts_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/queue_capacity_runbook_doc.rs (target/debug/deps/queue_capacity_runbook_doc-b23d1daa72a33537)
+
+running 1 test
+test operator_runbook_includes_capacity_table_and_overflow_matrix ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/shutdown_runbook_doc.rs (target/debug/deps/shutdown_runbook_doc-94ae47318e655d3d)
+
+running 1 test
+test shutdown_runbook_documents_graceful_and_forced_stop_with_staging_dry_run ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/supervision_policy_adr.rs (target/debug/deps/supervision_policy_adr-8a0a1e041c69fbb1)
+
+running 1 test
+test supervision_policy_adr_defines_fatal_restart_and_escalation_semantics ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

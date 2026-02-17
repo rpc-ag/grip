@@ -1,0 +1,327 @@
+    Checking grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+error: used `expect()` on a `Result` value
+   --> src/domain/budget_alarm_governance.rs:242:9
+    |
+242 | /         Self::new(BudgetAlarmGovernanceThresholds::default())
+243 | |             .expect("default budget alarm governance thresholds must be valid")
+    | |_______________________________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+    = note: `-D clippy::expect-used` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::expect_used)]`
+
+error: used `expect()` on a `Result` value
+   --> src/domain/consistency_contract.rs:229:9
+    |
+229 | /         Self::new(ConsistencyValidationConfig::default())
+230 | |             .expect("default consistency contract config must be valid")
+    | |________________________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> src/domain/control_plane_idempotency.rs:174:9
+    |
+174 | /         Self::new(DEFAULT_IDEMPOTENCY_DEDUP_WINDOW)
+175 | |             .expect("default control-plane idempotency dedup window must be valid")
+    | |___________________________________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: the following explicit lifetimes could be elided: 'a
+   --> src/domain/control_plane_idempotency.rs:179:23
+    |
+179 | fn validate_non_empty<'a>(
+    |                       ^^
+180 |     value: &'a str,
+    |             ^^
+181 |     error: ControlPlaneIdempotencyError,
+182 | ) -> Result<&'a str, ControlPlaneIdempotencyError> {
+    |              ^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#needless_lifetimes
+    = note: `-D clippy::needless-lifetimes` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_lifetimes)]`
+help: elide the lifetimes
+    |
+179 ~ fn validate_non_empty(
+180 ~     value: &str,
+181 |     error: ControlPlaneIdempotencyError,
+182 ~ ) -> Result<&str, ControlPlaneIdempotencyError> {
+    |
+
+error: used `expect()` on a `Result` value
+  --> src/domain/dr_game_day.rs:91:9
+   |
+91 | /         self.recovered_at
+92 | |             .duration_since(self.started_at)
+93 | |             .expect("observation validates recovered_at >= started_at")
+   | |_______________________________________________________________________^
+   |
+   = note: if this value is an `Err`, it will panic
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> src/domain/hook_lifecycle.rs:133:17
+    |
+133 | /                 HookLifecycleEntry::new(
+134 | |                     HookName::PreAuth,
+135 | |                     DEFAULT_HOOK_TIMEOUT_BUDGET_MS,
+136 | |                     HookFailureMode::DenyOnError,
+...   |
+139 | |                 .expect("default pre_auth entry"),
+    | |_________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> src/domain/hook_lifecycle.rs:140:17
+    |
+140 | /                 HookLifecycleEntry::new(
+141 | |                     HookName::PostAuth,
+142 | |                     DEFAULT_HOOK_TIMEOUT_BUDGET_MS,
+143 | |                     HookFailureMode::DegradedContinue,
+...   |
+146 | |                 .expect("default post_auth entry"),
+    | |__________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> src/domain/hook_lifecycle.rs:147:17
+    |
+147 | /                 HookLifecycleEntry::new(
+148 | |                     HookName::PolicyEval,
+149 | |                     POLICY_EVAL_TIMEOUT_BUDGET_MS,
+150 | |                     HookFailureMode::DenyOnError,
+...   |
+153 | |                 .expect("default policy_eval entry"),
+    | |____________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> src/domain/hook_lifecycle.rs:154:17
+    |
+154 | /                 HookLifecycleEntry::new(
+155 | |                     HookName::EndpointLifecycle,
+156 | |                     DEFAULT_HOOK_TIMEOUT_BUDGET_MS,
+157 | |                     HookFailureMode::DegradedContinue,
+...   |
+160 | |                 .expect("default endpoint_lifecycle entry"),
+    | |___________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: struct `InternalEventRingBuffer` has a public `len` method, but no `is_empty` method
+   --> src/domain/introspection_resilience.rs:138:5
+    |
+138 |     pub fn len(&self) -> usize {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#len_without_is_empty
+    = note: `-D clippy::len-without-is-empty` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::len_without_is_empty)]`
+
+error: used `expect()` on a `Result` value
+   --> src/domain/introspection_resilience.rs:175:9
+    |
+175 | /         Self::new(DEFAULT_INTERNAL_EVENT_RING_CAPACITY)
+176 | |             .expect("default internal event ring capacity must be valid")
+    | |_________________________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: this `impl` can be derived
+   --> src/domain/migration_assistant.rs:105:1
+    |
+105 | / impl Default for MigrationAssistantConfig {
+106 | |     fn default() -> Self {
+107 | |         Self {
+108 | |             allow_custom_domains: false,
+...   |
+111 | | }
+    | |_^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#derivable_impls
+    = note: `-D clippy::derivable-impls` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::derivable_impls)]`
+help: replace the manual implementation with a derive attribute
+    |
+101 + #[derive(Default)]
+102 | pub struct MigrationAssistantConfig {
+    |
+
+error: used `expect()` on a `Result` value
+   --> src/domain/region_registry.rs:256:9
+    |
+256 | /         Self::new(RegionRegistryThresholds::default())
+257 | |             .expect("default region registry thresholds must be valid")
+    | |_______________________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: match can be simplified with `.unwrap_or_default()`
+   --> src/persistence/mod.rs:310:29
+    |
+310 | / ...                   match timeout(remaining, self.command_rx.recv()).await {
+311 | | ...                       Ok(command) => command,
+312 | | ...                       Err(_) => None,
+313 | | ...                   }
+    | |_______________________^ help: ascribe the type std::option::Option<persistence::WriteCommand> and replace your expression with: `timeout(remaining, self.command_rx.recv()).await.unwrap_or_default()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#manual_unwrap_or_default
+    = note: `-D clippy::manual-unwrap-or-default` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_unwrap_or_default)]`
+
+error: casting to the same type is unnecessary (`u128` -> `u128`)
+   --> src/reconnect/mod.rs:169:18
+    |
+169 |     let scaled = (policy.base_retry_delay.as_millis() as u128) << capped_attempt;
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `policy.base_retry_delay.as_millis()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#unnecessary_cast
+    = note: `-D clippy::unnecessary-cast` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::unnecessary_cast)]`
+
+error: casting to the same type is unnecessary (`u128` -> `u128`)
+   --> src/reconnect/mod.rs:170:27
+    |
+170 |     let base = scaled.min(policy.max_retry_delay.as_millis() as u128) as f64;
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `policy.max_retry_delay.as_millis()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#unnecessary_cast
+
+error: casting to the same type is unnecessary (`u128` -> `u128`)
+   --> src/reconnect/mod.rs:174:31
+    |
+174 |     let capped = jittered.min(policy.max_retry_delay.as_millis() as u128);
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `policy.max_retry_delay.as_millis()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#unnecessary_cast
+
+error: manual implementation of `Iterator::find`
+   --> src/runtime/actor_graph.rs:229:5
+    |
+229 | /     for profile in [
+230 | |         MailboxCapacityProfile::Dev,
+231 | |         MailboxCapacityProfile::Default,
+232 | |         MailboxCapacityProfile::HighThroughput,
+...   |
+238 | |     None
+    | |________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#manual_find
+    = note: `-D clippy::manual-find` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_find)]`
+help: replace with an iterator
+    |
+229 ~     [
+230 +         MailboxCapacityProfile::Dev,
+231 +         MailboxCapacityProfile::Default,
+232 +         MailboxCapacityProfile::HighThroughput,
+233 +     ].into_iter().find(|&profile| capacities == ActorMailboxCapacities::for_profile(profile))
+    |
+
+error: the following explicit lifetimes could be elided: 'a
+   --> src/runtime/observability.rs:297:22
+    |
+297 | fn require_non_empty<'a>(
+    |                      ^^
+298 |     value: &'a str,
+    |             ^^
+299 |     error: StructuredLogContextError,
+300 | ) -> Result<&'a str, StructuredLogContextError> {
+    |              ^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#needless_lifetimes
+help: elide the lifetimes
+    |
+297 ~ fn require_non_empty(
+298 ~     value: &str,
+299 |     error: StructuredLogContextError,
+300 ~ ) -> Result<&str, StructuredLogContextError> {
+    |
+
+error: manually reimplementing `div_ceil`
+   --> src/runtime/soak.rs:172:16
+    |
+172 |     let rank = ((len * usize::from(percentile)) + 99) / 100;
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `.div_ceil()`: `(len * usize::from(percentile)).div_ceil(100)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#manual_div_ceil
+    = note: `-D clippy::manual-div-ceil` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_div_ceil)]`
+
+error: used `expect()` on a `Result` value
+   --> src/status/mod.rs:121:24
+    |
+121 |     let mut terminal = Terminal::new(backend).expect("terminal should initialize");
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> src/status/mod.rs:123:5
+    |
+123 | /     terminal
+124 | |         .draw(|frame| {
+125 | |             let chunks = Layout::default()
+126 | |                 .direction(Direction::Vertical)
+...   |
+202 | |         })
+203 | |         .expect("drawing status dashboard should succeed");
+    | |__________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: this `impl` can be derived
+  --> src/transport/buffer_pool.rs:87:1
+   |
+87 | / impl Default for TransportBufferPoolMetrics {
+88 | |     fn default() -> Self {
+89 | |         Self {
+90 | |             fresh_allocations_total: 0,
+...  |
+96 | | }
+   | |_^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#derivable_impls
+help: replace the manual implementation with a derive attribute
+   |
+42 + #[derive(Default)]
+43 | pub struct TransportBufferPoolMetrics {
+   |
+
+error: used `expect()` on a `Result` value
+   --> src/transport/quic.rs:122:9
+    |
+122 | /         Self::with_transport_profile(TransportProfile::Default)
+123 | |             .expect("default transport profile should yield a valid QUIC adapter")
+    | |__________________________________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> src/transport/ws.rs:122:9
+    |
+122 | /         Self::with_transport_profile(TransportProfile::Default)
+123 | |             .expect("default transport profile should yield a valid WS adapter")
+    | |________________________________________________________________________________^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#expect_used
+
+error: could not compile `grip` (lib) due to 25 previous errors

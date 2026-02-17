@@ -1,0 +1,72 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.38s
+     Running tests/phase04_compatibility_profile.rs (target/debug/deps/phase04_compatibility_profile-93be8bc0a7f0010e)
+
+running 3 tests
+test tier1_gate_enforces_hundred_percent_p0_and_ninety_eight_percent_matrix_thresholds ... ok
+test tier1_profile_covers_core_ngrok_cli_api_and_domain_binding_workflows ... ok
+test tier1_profile_tracks_known_deltas_and_shim_window_policy ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_compatibility_profile_doc.rs (target/debug/deps/phase04_compatibility_profile_doc-0ae2e3f0b7794231)
+
+running 1 test
+test phase04_compatibility_profile_doc_covers_tier1_scope_and_known_deltas ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_migration_assistant.rs (target/debug/deps/phase04_migration_assistant-8ac720c30b9cf561)
+
+running 3 tests
+test migration_assistant_dry_run_reports_custom_domain_delta_without_mutating_target ... ok
+test migration_assistant_rejects_invalid_inputs_and_duplicate_names ... ok
+test migration_assistant_translates_core_config_fields_for_http_and_tcp_tunnels ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_migration_assistant_doc.rs (target/debug/deps/phase04_migration_assistant_doc-044bdb72e3df0a98)
+
+running 1 test
+test phase04_migration_assistant_doc_covers_translation_and_dry_run_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_migration_cookbook_examples.rs (target/debug/deps/phase04_migration_cookbook_examples-9def91682adbae51)
+
+running 3 tests
+test cookbook_example_run_is_dry_run_and_does_not_mutate_input_scenario ... ok
+test cookbook_examples_cover_single_and_multi_tenant_operator_paths ... ok
+test cookbook_scenarios_have_expected_tunnel_counts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_migration_cookbook_examples_doc.rs (target/debug/deps/phase04_migration_cookbook_examples_doc-ed332ca3e109ab0a)
+
+running 1 test
+test phase04_migration_cookbook_doc_covers_single_and_multi_tenant_examples ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_platform_compatibility_report.rs (target/debug/deps/phase04_platform_compatibility_report-2ae26133cee54522)
+
+running 3 tests
+test phase04_platform_compatibility_report_publishes_migration_scenarios_and_known_gaps ... ok
+test platform_compatibility_report_is_not_published_when_tier1_gate_or_scenario_fails ... ok
+test platform_compatibility_report_rejects_missing_or_duplicate_scenarios ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_platform_compatibility_report_doc.rs (target/debug/deps/phase04_platform_compatibility_report_doc-fd755e26d1c9e1dc)
+
+running 1 test
+test phase04_platform_compatibility_report_doc_covers_migration_scenarios_and_known_gaps ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_platform_compatibility_report_runner.rs (target/debug/deps/phase04_platform_compatibility_report_runner-7862308791c664d4)
+
+running 1 test
+test phase04_platform_compatibility_report_runner_executes_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

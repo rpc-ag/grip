@@ -1,0 +1,80 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/debug/deps/grip-bed97c9eb9b92903)
+
+running 2 tests
+test domain::connection_fsm::tests::illegal_transition_error_reports_state_and_event ... ok
+test domain::connection_fsm::tests::transition_matrix_covers_all_state_event_pairs ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 71 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/actor_overflow.rs (target/debug/deps/actor_overflow-df1d91ff4561d5ef)
+
+running 2 tests
+test actor_mailbox_overflow_maps_to_deterministic_error_code_per_actor ... ok
+test overflow_harness_fills_inboxes_to_capacity_with_stable_memory ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/bounded_memory_soak.rs (target/debug/deps/bounded_memory_soak-4958462d6ea5b057)
+
+running 2 tests
+test ci_short_soak_profile_is_fast_and_within_bounds ... ok
+test thirty_minute_soak_profile_meets_queue_and_memory_contracts ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_correctness_testing_core_doc.rs (target/debug/deps/phase01_correctness_testing_core_doc-8c2c9981074b8168)
+
+running 1 test
+test phase01_correctness_testing_core_doc_covers_tasks_101_through_106_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_correctness_testing_core_runner.rs (target/debug/deps/phase01_correctness_testing_core_runner-29629ae8e74ba123)
+
+running 1 test
+test phase01_correctness_testing_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/shutdown_coordinator.rs (target/debug/deps/shutdown_coordinator-d0fa72ee4df693d7)
+
+running 4 tests
+test shutdown_coordinator_reports_graceful_summary ... ok
+test shutdown_coordinator_returns_timeout_for_stuck_worker ... ok
+test shutdown_race_with_inflight_commands_finishes_without_deadlock ... ok
+test shutdown_race_with_inflight_commands_preserves_timeout_cancellation_outcome ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/spawn_instrumentation.rs (target/debug/deps/spawn_instrumentation-ef8ac2c0e9c0cb0d)
+
+running 8 tests
+test persistence_tasks_emit_task_name_and_parent_id_fields ... ok
+test phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+test spawn_wrapper_emits_non_root_parent_id_with_parent_span ... ok
+test spawn_wrapper_emits_root_parent_id_without_parent_span ... ok
+test spawn_wrapper_rejects_empty_task_name ... ok
+test tracing_validator_rejects_runtime_task_missing_parent_id ... ok
+test tracing_validator_rejects_runtime_task_missing_task_name ... ok
+test transport_and_persistence_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/typestate_api.rs (target/debug/deps/typestate_api-3f78a2f83db09039)
+
+running 2 tests
+test invalid_typestate_transitions_fail_to_compile ...     Checking grip-tests v0.0.0 (/Users/tufan/go/src/github.com/rpc-ag/grip/target/tests/trybuild/grip)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+
+
+test tests/ui/typestate_begin_draining_from_handshaking.rs ... ok
+test tests/ui/typestate_double_activate.rs ... ok
+
+
+ok
+test legal_typestate_flow_is_available ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+

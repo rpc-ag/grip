@@ -1,0 +1,37 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/async_debug_profile_tooling.rs (target/debug/deps/async_debug_profile_tooling-5007b4cb620a0d9b)
+
+running 2 tests
+test async_debug_console_enablement_matches_profile_and_opt_in_contract ... ok
+test async_debug_runbook_covers_tokio_console_workflow ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/feature_profiles_doc.rs (target/debug/deps/feature_profiles_doc-f5890b23eb8e3689)
+
+running 1 test
+test feature_profiles_doc_covers_resolution_and_runtime_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_devops_delivery_core_doc.rs (target/debug/deps/phase01_devops_delivery_core_doc-9878a54a20e564d2)
+
+running 1 test
+test phase01_devops_delivery_core_doc_covers_tasks_114_through_117_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_devops_delivery_core_runner.rs (target/debug/deps/phase01_devops_delivery_core_runner-228f6546f1f1adbe)
+
+running 1 test
+test phase01_devops_delivery_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rust_house_gates_ci.rs (target/debug/deps/rust_house_gates_ci-cf0a211a97bcedc9)
+
+running 1 test
+test rust_house_gates_workflow_enforces_fmt_clippy_and_test_jobs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

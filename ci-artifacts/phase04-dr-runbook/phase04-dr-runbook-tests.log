@@ -1,0 +1,44 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running tests/phase04_dr_runbook_automation.rs (target/debug/deps/phase04_dr_runbook_automation-c88007c39c540362)
+
+running 1 test
+test phase04_dr_runbook_drill_covers_evacuation_cutover_and_rejoin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_runbook_automation_doc.rs (target/debug/deps/phase04_dr_runbook_automation_doc-aee97f0dc5992d5f)
+
+running 2 tests
+test operator_runbook_links_phase04_dr_runbook_automation_doc ... ok
+test phase04_dr_runbook_doc_covers_evacuation_cutover_rejoin_and_script_entrypoint ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_runbook_automation_runner.rs (target/debug/deps/phase04_dr_runbook_automation_runner-2b5839921ad3b738)
+
+running 1 test
+test phase04_dr_runbook_dry_run_script_executes_drill_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_region_registry_health_dissemination.rs (target/debug/deps/phase04_region_registry_health_dissemination-3ab0e243a037fa41)
+
+running 4 tests
+test dissemination_channel_delivers_updates_to_each_node_independently ... ok
+test dissemination_tracks_p99_latency_and_budget_breach ... ok
+test registry_validates_thresholds_ids_and_time_skew ... ok
+test stale_health_is_excluded_from_primary_routing_set ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_weighted_routing_strategy.rs (target/debug/deps/phase04_weighted_routing_strategy-16f01b0c1b8fb209)
+
+running 5 tests
+test weighted_routing_applies_brownout_penalty_to_degraded_regions ... ok
+test weighted_routing_excludes_stale_entries_and_reports_no_eligible_region ... ok
+test weighted_routing_prefers_highest_weight_within_primary_tier ... ok
+test weighted_routing_supports_failover_tiers_when_primary_is_unavailable ... ok
+test weighted_routing_validates_strategy_and_policy_configuration ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

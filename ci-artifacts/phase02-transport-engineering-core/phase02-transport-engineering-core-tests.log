@@ -1,0 +1,121 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/phase02_transport_engineering_core_doc.rs (target/debug/deps/phase02_transport_engineering_core_doc-6d6203e8cdeec5b6)
+
+running 1 test
+test phase02_transport_engineering_core_doc_covers_tasks_91_through_95_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_transport_engineering_core_runner.rs (target/debug/deps/phase02_transport_engineering_core_runner-87893addd702fa08)
+
+running 1 test
+test phase02_transport_engineering_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_transport_golden_trace_doc.rs (target/debug/deps/phase02_transport_golden_trace_doc-3a84307b4b16b807)
+
+running 1 test
+test phase02_transport_golden_trace_doc_covers_method_and_diff_policy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/quic_adapter_integration.rs (target/debug/deps/quic_adapter_integration-4330967bc802fa79)
+
+running 6 tests
+test quic_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline ... ok
+test quic_flow_control_config_limits_new_streams ... ok
+test quic_handshake_connects_and_emits_connected_event ... ok
+test quic_rejects_invalid_flow_control_config ... ok
+test quic_stream_lifecycle_supports_send_recv_and_close ... ok
+test quic_transport_profile_applies_flow_control_settings ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reconnect_storm_multi_client.rs (target/debug/deps/reconnect_storm_multi_client-c399c370059fb71f)
+
+running 1 test
+test reconnect_storm_multi_client_harness_bounds_retry_rate_and_queue_depth ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reconnect_storm_multi_client_doc.rs (target/debug/deps/reconnect_storm_multi_client_doc-8fc7633c092f13ca)
+
+running 1 test
+test reconnect_storm_multi_client_doc_covers_rate_and_queue_guards ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reconnect_storm_smoke.rs (target/debug/deps/reconnect_storm_smoke-32ac69a8975fd401)
+
+running 1 test
+test reconnect_storm_smoke_asserts_base_cap_and_terminal_needs_attention ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_adapter_conformance_compile.rs (target/debug/deps/transport_adapter_conformance_compile-39970a7e20eab71f)
+
+running 4 tests
+test adapter_wiring_factory_compiles_with_shared_conformance_harness ... ok
+test adapters_expose_consistent_error_for_recv_without_events ... ok
+test conformance_harness_produces_parity_trace_for_quic_and_ws ... ok
+test transport_adapter_contract_compiles_for_quic_and_ws ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_adapter_parity_conformance.rs (target/debug/deps/transport_adapter_parity_conformance-ec28b32612f9f7a3)
+
+running 2 tests
+test conformance_suite_produces_identical_canonical_traces_for_quic_and_ws ... ok
+test conformance_suite_references_transport_parity_contract_document ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_handshake_auth_timeouts.rs (target/debug/deps/transport_handshake_auth_timeouts-202f42c1e8efa9cb)
+
+running 2 tests
+test quic_and_ws_auth_timeout_is_reported_and_recoverable ... ok
+test quic_and_ws_handshake_timeout_is_reported_and_recoverable ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_profile_config.rs (target/debug/deps/transport_profile_config-2866219ea8263678)
+
+running 3 tests
+test config_smoke_loads_default_transport_profile ... ok
+test config_smoke_loads_dev_transport_profile ... ok
+test config_smoke_loads_high_throughput_transport_profile ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_profile_config_doc.rs (target/debug/deps/transport_profile_config_doc-582246d87ef37cca)
+
+running 1 test
+test transport_profile_config_doc_covers_precedence_and_profile_matrix ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ws_adapter_integration.rs (target/debug/deps/ws_adapter_integration-3a023e69ac5595ab)
+
+running 6 tests
+test ws_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline ... ok
+test ws_flow_control_config_limits_new_streams ... ok
+test ws_handshake_connects_and_emits_connected_event ... ok
+test ws_rejects_invalid_flow_control_config ... ok
+test ws_stream_lifecycle_supports_send_recv_and_close ... ok
+test ws_transport_profile_applies_flow_control_settings ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/debug/deps/grip-bed97c9eb9b92903)
+
+running 5 tests
+test reconnect::tests::backoff_function_applies_base_and_cap ... ok
+test reconnect::tests::deterministic_backoff_sequence_uses_exponential_growth_with_jitter ... ok
+test reconnect::tests::normalizes_invalid_policy_values ... ok
+test reconnect::tests::on_success_resets_failure_counter ... ok
+test reconnect::tests::reaches_terminal_state_at_configured_max_attempts ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 65 filtered out; finished in 0.00s
+

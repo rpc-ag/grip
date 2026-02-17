@@ -1,0 +1,20 @@
+{
+  "format_kind": "grip.extensibility.plugin_sdk_contract",
+  "schema_version": "v1.0",
+  "sdk_name": "grip-plugin-sdk",
+  "sdk_version": "1.0.0",
+  "semver_policy": "major_equal_runtime_gte_minimum",
+  "minimum_runtime_version": "1.0.0",
+  "hook_lifecycle_schema_version": "v1.0",
+  "hooks": [
+    "pre_auth",
+    "post_auth",
+    "policy_eval",
+    "endpoint_lifecycle"
+  ],
+  "capabilities": [
+    "policy_evaluation",
+    "auth_hooks",
+    "endpoint_lifecycle_hooks"
+  ]
+}

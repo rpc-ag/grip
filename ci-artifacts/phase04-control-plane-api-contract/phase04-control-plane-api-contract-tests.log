@@ -1,0 +1,79 @@
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.35s
+     Running tests/control_api.rs (target/debug/deps/control_api-fafa3417d71fcd03)
+
+running 12 tests
+test create_canonicalizes_endpoint_name_to_lowercase ... ok
+test create_conflict_returns_409_and_audits_ownership_mismatch ... ok
+test create_list_and_delete_tunnel_for_owner ... ok
+test create_rejects_invalid_endpoint_name ... ok
+test create_rejects_same_idempotency_key_with_different_payload ... ok
+test create_replays_result_for_same_idempotency_key_and_payload ... ok
+test delete_rejects_owner_mismatch_with_stable_error_code ... ok
+test expired_token_is_rejected_for_validate_and_create ... ok
+test invalid_token_is_rejected_for_validate_and_create ... ok
+test mutating_requests_require_idempotency_key ... ok
+test revoked_token_is_rejected_for_validate_and_create ... ok
+test token_validation_endpoint_checks_bearer_token ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/control_api_contract.rs (target/debug/deps/control_api_contract-d031f5b14fcd3439)
+
+running 3 tests
+test tunnel_lifecycle_endpoints_contract_create_list_and_delete ... ok
+test tunnel_lifecycle_error_contract_forbidden_and_not_found ... ok
+test validate_token_endpoint_contract_success_and_error_envelope ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/error_taxonomy.rs (target/debug/deps/error_taxonomy-045b83f7ecddc48f)
+
+running 6 tests
+test cli_validation_error_exposes_stable_diagnostic_code_and_exit_class ... ok
+test control_api_idempotency_error_exposes_stable_diagnostic_code_and_exit_class ... ok
+test domain_error_maps_to_top_level_and_preserves_source_chain ... ok
+test illegal_transition_maps_to_domain_code ... ok
+test runtime_error_exposes_runtime_exit_class ... ok
+test transport_error_maps_to_top_level_and_preserves_io_source ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/error_taxonomy_doc.rs (target/debug/deps/error_taxonomy_doc-3753ce8cbb934fbe)
+
+running 1 test
+test mvp_error_taxonomy_doc_maps_public_codes_to_trigger_and_remediation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_control_plane_api_contract_closure_doc.rs (target/debug/deps/phase04_control_plane_api_contract_closure_doc-c637f4806a089f9f)
+
+running 1 test
+test phase04_control_plane_api_contract_closure_doc_covers_items_25_and_28_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_control_plane_api_contract_closure_runner.rs (target/debug/deps/phase04_control_plane_api_contract_closure_runner-cf472c3f0e1ddc5b)
+
+running 1 test
+test phase04_control_plane_api_contract_closure_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_control_plane_idempotency.rs (target/debug/deps/phase04_control_plane_idempotency-de888e07b0da03d2)
+
+running 4 tests
+test idempotency_allows_reexecution_after_dedup_window_expiry ... ok
+test idempotency_rejects_payload_mismatch_with_409_conflict ... ok
+test idempotency_replays_prior_result_for_same_key_and_same_payload ... ok
+test idempotency_validates_window_key_and_payload_inputs ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_control_plane_idempotency_doc.rs (target/debug/deps/phase04_control_plane_idempotency_doc-4e0f61431bc67167)
+
+running 1 test
+test phase04_control_plane_idempotency_doc_covers_request_id_window_and_conflict_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,21 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/phase03_budget_gate_load.rs (target/debug/deps/phase03_budget_gate_load-cdf938edf6b97c11)
+
+running 1 test
+test phase03_budget_gate_load_generates_p99_latency_and_memory_report ... FAILED
+
+failures:
+
+---- phase03_budget_gate_load_generates_p99_latency_and_memory_report stdout ----
+
+thread 'phase03_budget_gate_load_generates_p99_latency_and_memory_report' (127786823) panicked at tests/phase03_budget_gate_load.rs:79:5:
+memory peak ratio exceeded budget: observed=3.2969 budget=0.70
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    phase03_budget_gate_load_generates_p99_latency_and_memory_report
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.58s
+
+error: test failed, to rerun pass `--test phase03_budget_gate_load`

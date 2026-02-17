@@ -1,0 +1,65 @@
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.69s
+     Running tests/error_taxonomy.rs (target/debug/deps/error_taxonomy-045b83f7ecddc48f)
+
+running 5 tests
+test cli_validation_error_exposes_stable_diagnostic_code_and_exit_class ... ok
+test domain_error_maps_to_top_level_and_preserves_source_chain ... ok
+test illegal_transition_maps_to_domain_code ... ok
+test runtime_error_exposes_runtime_exit_class ... ok
+test transport_error_maps_to_top_level_and_preserves_io_source ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/operator_error_snapshot.rs (target/debug/deps/operator_error_snapshot-a33a898b25c67402)
+
+running 3 tests
+test snapshot_domain_invalid_id_error ... ok
+test snapshot_runtime_mailbox_overflow_error ... ok
+test snapshot_runtime_shutdown_timeout_error ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_diagnostics_instrumentation_core_doc.rs (target/debug/deps/phase01_runtime_diagnostics_instrumentation_core_doc-8db65275be695f63)
+
+running 1 test
+test phase01_runtime_diagnostics_instrumentation_core_doc_covers_tasks_97_and_98_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_diagnostics_instrumentation_core_runner.rs (target/debug/deps/phase01_runtime_diagnostics_instrumentation_core_runner-d7b8c242e3982566)
+
+running 1 test
+test phase01_runtime_diagnostics_instrumentation_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/runtime_diagnostics_metadata.rs (target/debug/deps/runtime_diagnostics_metadata-a0d1fb88e597f197)
+
+running 2 tests
+test domain_error_variants_expose_operator_facing_diagnostic_metadata ... ok
+test runtime_error_variants_expose_operator_facing_diagnostic_metadata ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/spawn_instrumentation.rs (target/debug/deps/spawn_instrumentation-ef8ac2c0e9c0cb0d)
+
+running 8 tests
+test persistence_tasks_emit_task_name_and_parent_id_fields ... ok
+test phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+test spawn_wrapper_emits_non_root_parent_id_with_parent_span ... ok
+test spawn_wrapper_emits_root_parent_id_without_parent_span ... ok
+test spawn_wrapper_rejects_empty_task_name ... ok
+test tracing_validator_rejects_runtime_task_missing_parent_id ... ok
+test tracing_validator_rejects_runtime_task_missing_task_name ... ok
+test transport_and_persistence_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/spawn_instrumentation_doc.rs (target/debug/deps/spawn_instrumentation_doc-19021e2a5e7d347d)
+
+running 1 test
+test spawn_instrumentation_doc_covers_phase_03_enforcement_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

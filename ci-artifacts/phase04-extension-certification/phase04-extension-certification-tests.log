@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/phase04_extension_certification_checklist.rs (target/debug/deps/phase04_extension_certification_checklist-aec8f0c8af43f91e)
+
+running 3 tests
+test extension_certification_checklist_fails_when_security_or_budget_violations_exist ... ok
+test extension_certification_checklist_requires_semver_extension_version ... ok
+test phase04_extension_certification_checklist_generates_report_for_security_latency_and_resource_profile ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_extension_certification_checklist_doc.rs (target/debug/deps/phase04_extension_certification_checklist_doc-525e789dc536931a)
+
+running 1 test
+test phase04_extension_certification_doc_covers_security_latency_and_resource_profile_checklist ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_extension_certification_checklist_runner.rs (target/debug/deps/phase04_extension_certification_checklist_runner-1b14f2151198d440)
+
+running 1 test
+test phase04_extension_certification_runner_executes_tests_and_writes_artifacts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

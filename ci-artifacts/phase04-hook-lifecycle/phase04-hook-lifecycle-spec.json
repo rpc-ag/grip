@@ -1,0 +1,30 @@
+{
+  "format_kind": "grip.extensibility.hook_lifecycle",
+  "schema_version": "v1.0",
+  "entries": [
+    {
+      "hook": "pre_auth",
+      "timeout_budget_ms": 1000,
+      "failure_mode": "deny_on_error",
+      "side_effect_free_on_timeout": true
+    },
+    {
+      "hook": "post_auth",
+      "timeout_budget_ms": 1000,
+      "failure_mode": "degraded_continue",
+      "side_effect_free_on_timeout": true
+    },
+    {
+      "hook": "policy_eval",
+      "timeout_budget_ms": 250,
+      "failure_mode": "deny_on_error",
+      "side_effect_free_on_timeout": true
+    },
+    {
+      "hook": "endpoint_lifecycle",
+      "timeout_budget_ms": 1000,
+      "failure_mode": "degraded_continue",
+      "side_effect_free_on_timeout": true
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/phase04_consistency_contract_validation.rs (target/debug/deps/phase04_consistency_contract_validation-cdff832737db756c)
+
+running 4 tests
+test eventual_data_class_requires_convergence_within_target_window ... ok
+test non_replicated_data_class_requires_single_authority_replica ... ok
+test strong_data_class_detects_mismatch_under_partition_and_failover ... ok
+test validator_rejects_invalid_inputs_and_time_skew ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_consistency_contract_validation_doc.rs (target/debug/deps/phase04_consistency_contract_validation_doc-0041df737596f3f0)
+
+running 1 test
+test phase04_consistency_contract_doc_covers_data_classes_and_partition_failover_checks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_consistency_contract_validation_runner.rs (target/debug/deps/phase04_consistency_contract_validation_runner-7b25d86db561caf9)
+
+running 1 test
+test phase04_consistency_contract_script_runs_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

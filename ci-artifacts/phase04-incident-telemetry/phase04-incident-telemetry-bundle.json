@@ -1,0 +1,66 @@
+{
+  "format_kind": "grip.incident.telemetry_bundle",
+  "schema_version": "v1.0",
+  "incident_id": "INC-2026-02-16-001",
+  "generated_at_unix_secs": 1800000000,
+  "profile": "production",
+  "source_commit": "36fb3b67c96207e32ab3d849f4944e1c5b3710a0",
+  "telemetry": [
+    {
+      "signal_name": "error_rate_bps",
+      "value": "140",
+      "unit": "bps",
+      "source": "slo_gate"
+    },
+    {
+      "signal_name": "latency_p99_ms",
+      "value": "220",
+      "unit": "ms",
+      "source": "slo_gate"
+    },
+    {
+      "signal_name": "queue_saturation_bps",
+      "value": "9300",
+      "unit": "bps",
+      "source": "budget_alarm"
+    }
+  ],
+  "timeline": [
+    {
+      "unix_secs": 1800000000,
+      "phase": "detect",
+      "detail": "release gate blocked during deploy"
+    },
+    {
+      "unix_secs": 1800000120,
+      "phase": "mitigate",
+      "detail": "feature gate disabled"
+    },
+    {
+      "unix_secs": 1800000240,
+      "phase": "stabilize",
+      "detail": "error-rate returned below budget"
+    }
+  ],
+  "artifacts": [
+    {
+      "logical_name": "budget_alarm_report",
+      "relative_path": "reports/phase04-budget-alarms-report.md",
+      "sha256": "c8918524536e67a9d3f445fb18cac9c4fc69eff72e9de912cde143e747bc7fcc",
+      "size_bytes": 1900
+    },
+    {
+      "logical_name": "chaos_suite_report",
+      "relative_path": "reports/phase04-chaos-suite-report.md",
+      "sha256": "1f8d7a8ef2a4801808f28c5966d0e84df4a85828e8e3cafcb7148ea922329737",
+      "size_bytes": 1800
+    },
+    {
+      "logical_name": "slo_gate_report",
+      "relative_path": "reports/phase04-slo-gate-report.md",
+      "sha256": "1e5f9ffcf48d958b935079e6b251ec4095ee0f3c7a224982e36e69029d67dbb5",
+      "size_bytes": 2048
+    }
+  ],
+  "bundle_sha256": "49dc8d7578e5d71123a2e30e0c5d5b3a030e0e822ba5893eb2438800c19030ba"
+}

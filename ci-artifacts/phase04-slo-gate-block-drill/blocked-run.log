@@ -1,0 +1,22 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/phase04_slo_gate_automation.rs (target/debug/deps/phase04_slo_gate_automation-f87919a38a1ba6a7)
+
+running 2 tests
+test phase04_slo_gate_automation_generates_pipeline_report_and_blocks_on_breach ... FAILED
+test slo_gate_evaluation_flags_each_gate_dimension_when_over_budget ... ok
+
+failures:
+
+---- phase04_slo_gate_automation_generates_pipeline_report_and_blocks_on_breach stdout ----
+
+thread 'phase04_slo_gate_automation_generates_pipeline_report_and_blocks_on_breach' (127005598) panicked at tests/phase04_slo_gate_automation.rs:47:9:
+phase04 SLO gate failed for: latency_p99_ms, error_rate_bps, saturation_bps, cost_cents_per_million
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    phase04_slo_gate_automation_generates_pipeline_report_and_blocks_on_breach
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test phase04_slo_gate_automation`

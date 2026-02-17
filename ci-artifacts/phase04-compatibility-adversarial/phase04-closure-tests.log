@@ -1,0 +1,15 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/phase04_compatibility_adversarial_closure_doc.rs (target/debug/deps/phase04_compatibility_adversarial_closure_doc-bf1237a2b90b29b4)
+
+running 1 test
+test phase04_compatibility_adversarial_closure_doc_covers_items_22_23_and_runners ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_compatibility_adversarial_closure_runner.rs (target/debug/deps/phase04_compatibility_adversarial_closure_runner-39bbbddf4340160f)
+
+running 1 test
+test phase04_compatibility_adversarial_closure_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

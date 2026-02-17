@@ -1,0 +1,82 @@
+{
+  "format_kind": "grip.extensibility.certification_report",
+  "schema_version": "v1.0",
+  "extension_name": "policy-gateway",
+  "extension_version": "1.2.3",
+  "process_boundary_schema_version": "v1.0",
+  "certified": true,
+  "checks": [
+    {
+      "check_id": "security.signed_package",
+      "area": "security",
+      "passed": true,
+      "expected": "signed package verification is required",
+      "observed": "signed_package=true policy_required=true",
+      "remediation": null
+    },
+    {
+      "check_id": "security.capability_grants",
+      "area": "security",
+      "passed": true,
+      "expected": "explicit capability grants are required",
+      "observed": "capability_grants_declared=true policy_required=true",
+      "remediation": null
+    },
+    {
+      "check_id": "security.deny_network_egress",
+      "area": "security",
+      "passed": true,
+      "expected": "network egress must be deny-by-default",
+      "observed": "deny_network_egress_enabled=true policy_required=true",
+      "remediation": null
+    },
+    {
+      "check_id": "security.audit_invocations",
+      "area": "security",
+      "passed": true,
+      "expected": "every invocation must emit audit events",
+      "observed": "audit_log_emitted=true policy_required=true",
+      "remediation": null
+    },
+    {
+      "check_id": "latency.policy_eval_p99",
+      "area": "latency",
+      "passed": true,
+      "expected": "policy_eval p99 must be <= 250ms",
+      "observed": "policy_eval p99 observed 150ms",
+      "remediation": null
+    },
+    {
+      "check_id": "latency.hook_p99",
+      "area": "latency",
+      "passed": true,
+      "expected": "hook p99 must be <= 1000ms",
+      "observed": "hook p99 observed 400ms",
+      "remediation": null
+    },
+    {
+      "check_id": "resource.cpu_peak",
+      "area": "resource_profile",
+      "passed": true,
+      "expected": "cpu peak must be <= 20%",
+      "observed": "cpu peak observed 15%",
+      "remediation": null
+    },
+    {
+      "check_id": "resource.memory_peak",
+      "area": "resource_profile",
+      "passed": true,
+      "expected": "memory peak must be <= 128MiB",
+      "observed": "memory peak observed 64MiB",
+      "remediation": null
+    },
+    {
+      "check_id": "resource.kill_on_timeout",
+      "area": "resource_profile",
+      "passed": true,
+      "expected": "timeout breach must trigger worker kill",
+      "observed": "timeout_kill_enforced=true policy_required=true",
+      "remediation": null
+    }
+  ]
+}

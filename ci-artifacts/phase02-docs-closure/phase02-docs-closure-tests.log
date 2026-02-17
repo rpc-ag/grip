@@ -1,0 +1,53 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running tests/operator_degraded_mode_runbook_doc.rs (target/debug/deps/operator_degraded_mode_runbook_doc-9e4977ffb6f8ebbe)
+
+running 2 tests
+test operator_degraded_mode_runbook_covers_ws_fallback_emfile_and_staged_drill ... ok
+test operator_runbook_links_degraded_mode_runbook ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/persistence_queue_backpressure_table_doc.rs (target/debug/deps/persistence_queue_backpressure_table_doc-c4660dcbd6c72c68)
+
+running 2 tests
+test operator_runbook_links_phase02_persistence_queue_backpressure_doc ... ok
+test persistence_queue_backpressure_doc_includes_capacity_and_policy_matrix ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_commit_policy_benchmark_doc.rs (target/debug/deps/phase02_commit_policy_benchmark_doc-674b02cc329ba121)
+
+running 1 test
+test phase02_commit_policy_benchmark_doc_covers_profiles_targets_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_documentation_closure_runner.rs (target/debug/deps/phase02_documentation_closure_runner-7f0b034de01b04be)
+
+running 1 test
+test phase02_documentation_closure_runner_executes_doc_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_replay_cap_operations_doc.rs (target/debug/deps/phase02_replay_cap_operations_doc-f8eec40a5b31a068)
+
+running 1 test
+test phase02_replay_cap_operations_doc_covers_defaults_caps_and_operational_impact ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_transport_golden_trace_doc.rs (target/debug/deps/phase02_transport_golden_trace_doc-3a84307b4b16b807)
+
+running 1 test
+test phase02_transport_golden_trace_doc_covers_method_and_diff_policy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_adapter_parity_conformance.rs (target/debug/deps/transport_adapter_parity_conformance-ec28b32612f9f7a3)
+
+running 2 tests
+test conformance_suite_produces_identical_canonical_traces_for_quic_and_ws ... ok
+test conformance_suite_references_transport_parity_contract_document ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

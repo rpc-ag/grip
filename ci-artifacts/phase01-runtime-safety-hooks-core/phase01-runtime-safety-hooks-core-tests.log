@@ -1,0 +1,68 @@
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.40s
+     Running tests/budget_invariant_metrics.rs (target/debug/deps/budget_invariant_metrics-d1df67a48d465f6e)
+
+running 3 tests
+test invariant_assertion_returns_deterministic_exceeded_error ... ok
+test invariants_emit_metric_mapped_utilization_signals ... ok
+test limits_derive_from_resource_budget_contract ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/control_plane_ingress_fairness.rs (target/debug/deps/control_plane_ingress_fairness-a8cc787071dea323)
+
+running 3 tests
+test ingress_limiter_enforces_per_session_queue_quota ... ok
+test ingress_limiter_refills_tokens_by_session ... ok
+test ingress_tokens_and_queues_are_scoped_per_session ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fairness_starvation.rs (target/debug/deps/fairness_starvation-16f8446526a2fb96)
+
+running 3 tests
+test fairness_queue_preserves_global_progress_for_all_active_sessions ... ok
+test fairness_queue_rejects_per_session_overflow ... ok
+test noisy_session_cannot_starve_other_sessions_under_round_robin ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/isolation_pool_contract.rs (target/debug/deps/isolation_pool_contract-31cab0fe47760c9c)
+
+running 3 tests
+test pool_set_rejects_duplicate_pool_kinds ... ok
+test pool_set_reports_warning_and_overload_counts ... ok
+test pool_set_requires_all_isolation_pool_kinds ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/isolation_pool_saturation.rs (target/debug/deps/isolation_pool_saturation-3f167d1eeafb14bd)
+
+running 3 tests
+test saturation_detection_covers_all_isolation_pools_with_overload_signals ... ok
+test saturation_detection_rejects_invalid_threshold_ordering ... ok
+test saturation_detection_uses_queue_pressure_for_warning_level ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_safety_hooks_core_doc.rs (target/debug/deps/phase01_runtime_safety_hooks_core_doc-aada7bcd72453fd3)
+
+running 1 test
+test phase01_runtime_safety_hooks_core_doc_covers_tasks_94_through_96_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_safety_hooks_core_runner.rs (target/debug/deps/phase01_runtime_safety_hooks_core_runner-beee20a65d7e6d5a)
+
+running 1 test
+test phase01_runtime_safety_hooks_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/runtime_budget_contract.rs (target/debug/deps/runtime_budget_contract-cc7ad5d89b9ed3a0)
+
+running 1 test
+test budget_derived_capacities_boot_actor_graph_and_shutdown_gracefully ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

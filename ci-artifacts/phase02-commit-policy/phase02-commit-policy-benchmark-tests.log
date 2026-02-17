@@ -1,0 +1,36 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running tests/commit_policy_benchmark.rs (target/debug/deps/commit_policy_benchmark-6238f646cf9cf618)
+
+running 1 test
+test commit_policy_benchmark_reports_p95_p99_against_targets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/phase02_commit_policy_benchmark_doc.rs (target/debug/deps/phase02_commit_policy_benchmark_doc-674b02cc329ba121)
+
+running 1 test
+test phase02_commit_policy_benchmark_doc_covers_profiles_targets_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_commit_policy_benchmark_runner.rs (target/debug/deps/phase02_commit_policy_benchmark_runner-f29466d8b5c80ccf)
+
+running 1 test
+test phase02_commit_policy_benchmark_runner_executes_benchmark_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_persistence_metrics_exporter.rs (target/debug/deps/transport_persistence_metrics_exporter-d99c470017f6d284)
+
+running 1 test
+test metrics_endpoint_exposes_transport_and_persistence_counters ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/transport_persistence_metrics_exporter_doc.rs (target/debug/deps/transport_persistence_metrics_exporter_doc-9c441173994b0e8f)
+
+running 1 test
+test transport_persistence_metrics_exporter_doc_covers_endpoint_and_staging_visibility ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

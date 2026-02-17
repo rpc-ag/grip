@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running tests/phase04_extension_process_boundary.rs (target/debug/deps/phase04_extension_process_boundary-4ba7f90346e25fe7)
+
+running 3 tests
+test extension_process_boundary_denies_when_cpu_or_memory_exceeds_caps ... ok
+test extension_process_boundary_rejects_invalid_quota_policy ... ok
+test phase04_extension_process_boundary_contract_exports_and_enforces_quota_decisions ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_extension_process_boundary_doc.rs (target/debug/deps/phase04_extension_process_boundary_doc-08a75d617735689d)
+
+running 1 test
+test phase04_extension_process_boundary_doc_covers_ipc_sandbox_and_quota_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_extension_process_boundary_runner.rs (target/debug/deps/phase04_extension_process_boundary_runner-0ad17a84b30d160d)
+
+running 1 test
+test phase04_extension_process_boundary_runner_executes_tests_and_writes_artifacts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

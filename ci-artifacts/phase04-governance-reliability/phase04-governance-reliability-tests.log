@@ -1,0 +1,138 @@
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
+     Running tests/phase04_compliance_export_surfaces.rs (target/debug/deps/phase04_compliance_export_surfaces-22a3e0948b627832)
+
+running 3 tests
+test compliance_export_creates_and_verifies_signed_audit_snapshots ... ok
+test compliance_export_ingests_audit_stream_from_rbac_token_and_endpoint_sources ... ok
+test compliance_export_retention_controls_prune_stale_and_excess_snapshots ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_compliance_export_surfaces_doc.rs (target/debug/deps/phase04_compliance_export_surfaces_doc-36718ce8fe3bf169)
+
+running 1 test
+test phase04_compliance_export_doc_covers_stream_snapshot_and_retention_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_consistency_contract_validation.rs (target/debug/deps/phase04_consistency_contract_validation-cdff832737db756c)
+
+running 4 tests
+test eventual_data_class_requires_convergence_within_target_window ... ok
+test non_replicated_data_class_requires_single_authority_replica ... ok
+test strong_data_class_detects_mismatch_under_partition_and_failover ... ok
+test validator_rejects_invalid_inputs_and_time_skew ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_consistency_contract_validation_doc.rs (target/debug/deps/phase04_consistency_contract_validation_doc-0041df737596f3f0)
+
+running 1 test
+test phase04_consistency_contract_doc_covers_data_classes_and_partition_failover_checks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_consistency_contract_validation_runner.rs (target/debug/deps/phase04_consistency_contract_validation_runner-7b25d86db561caf9)
+
+running 1 test
+test phase04_consistency_contract_script_runs_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_game_day_validation.rs (target/debug/deps/phase04_dr_game_day_validation-39d0eae88627d8f0)
+
+running 3 tests
+test game_day_validator_enforces_cto_rto_rpo_targets_for_oss_and_enterprise ... ok
+test game_day_validator_handles_missing_observation_and_invalid_inputs ... ok
+test game_day_validator_reports_target_breaches_and_cadence_failures ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_game_day_validation_doc.rs (target/debug/deps/phase04_dr_game_day_validation_doc-391eaa8c2d2a1c96)
+
+running 1 test
+test phase04_dr_game_day_doc_covers_objectives_schedule_and_automation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_game_day_validation_runner.rs (target/debug/deps/phase04_dr_game_day_validation_runner-11f63bb71a670531)
+
+running 1 test
+test phase04_dr_game_day_validation_script_runs_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_runbook_automation.rs (target/debug/deps/phase04_dr_runbook_automation-c88007c39c540362)
+
+running 1 test
+test phase04_dr_runbook_drill_covers_evacuation_cutover_and_rejoin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_runbook_automation_doc.rs (target/debug/deps/phase04_dr_runbook_automation_doc-aee97f0dc5992d5f)
+
+running 2 tests
+test operator_runbook_links_phase04_dr_runbook_automation_doc ... ok
+test phase04_dr_runbook_doc_covers_evacuation_cutover_rejoin_and_script_entrypoint ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_runbook_automation_runner.rs (target/debug/deps/phase04_dr_runbook_automation_runner-2b5839921ad3b738)
+
+running 1 test
+test phase04_dr_runbook_dry_run_script_executes_drill_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_governance_reliability_closure_doc.rs (target/debug/deps/phase04_governance_reliability_closure_doc-2384abb4f5f9d5d9)
+
+running 1 test
+test phase04_governance_reliability_closure_doc_covers_items_19_20_26_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_governance_reliability_closure_runner.rs (target/debug/deps/phase04_governance_reliability_closure_runner-e6a0a697893a0e81)
+
+running 1 test
+test phase04_governance_reliability_closure_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_region_registry_health_dissemination.rs (target/debug/deps/phase04_region_registry_health_dissemination-3ab0e243a037fa41)
+
+running 4 tests
+test dissemination_channel_delivers_updates_to_each_node_independently ... ok
+test dissemination_tracks_p99_latency_and_budget_breach ... ok
+test registry_validates_thresholds_ids_and_time_skew ... ok
+test stale_health_is_excluded_from_primary_routing_set ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_scoped_token_governance.rs (target/debug/deps/phase04_scoped_token_governance-6c2c6b23508ec274)
+
+running 3 tests
+test automatic_rotation_issues_replacements_and_deactivates_previous_tokens ... ok
+test revoke_and_expiry_paths_are_enforced_and_audited ... ok
+test scoped_token_issuance_enforces_expiry_policy_and_scope_checks ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_scoped_token_governance_doc.rs (target/debug/deps/phase04_scoped_token_governance_doc-0472c456e997f804)
+
+running 1 test
+test phase04_scoped_token_governance_doc_covers_scope_expiry_rotation_and_audit_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_weighted_routing_strategy.rs (target/debug/deps/phase04_weighted_routing_strategy-16f01b0c1b8fb209)
+
+running 5 tests
+test weighted_routing_applies_brownout_penalty_to_degraded_regions ... ok
+test weighted_routing_excludes_stale_entries_and_reports_no_eligible_region ... ok
+test weighted_routing_prefers_highest_weight_within_primary_tier ... ok
+test weighted_routing_supports_failover_tiers_when_primary_is_unavailable ... ok
+test weighted_routing_validates_strategy_and_policy_configuration ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

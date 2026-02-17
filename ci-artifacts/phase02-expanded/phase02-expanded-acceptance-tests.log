@@ -1,0 +1,87 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/buffer_reuse_soak.rs (target/debug/deps/buffer_reuse_soak-f831afa96f48d921)
+
+running 1 test
+test buffer_reuse_soak_meets_hit_ratio_and_rss_drift_thresholds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/persistence_write_actor.rs (target/debug/deps/persistence_write_actor-15807bb40aea3a08)
+
+running 3 tests
+test persistence_write_actor_commits_records_with_ordered_receipts ... ok
+test persistence_write_actor_rejects_zero_queue_capacity ... ok
+test persistence_write_actor_reports_deterministic_queue_overflow ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/phase02_expanded_transport_persistence_doc.rs (target/debug/deps/phase02_expanded_transport_persistence_doc-908b52fa86297fe6)
+
+running 1 test
+test phase02_expanded_transport_persistence_doc_covers_acceptance_bundle_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_expanded_transport_persistence_runner.rs (target/debug/deps/phase02_expanded_transport_persistence_runner-7d83249462d65f3e)
+
+running 1 test
+test phase02_expanded_transport_persistence_runner_executes_acceptance_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/quic_adapter_integration.rs (target/debug/deps/quic_adapter_integration-4330967bc802fa79)
+
+running 5 tests
+test quic_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline ... ok
+test quic_flow_control_config_limits_new_streams ... ok
+test quic_handshake_connects_and_emits_connected_event ... ok
+test quic_rejects_invalid_flow_control_config ... ok
+test quic_stream_lifecycle_supports_send_recv_and_close ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/replay_chunk_streaming.rs (target/debug/deps/replay_chunk_streaming-b0982548d9cdd69d)
+
+running 3 tests
+test replay_stream_cancellation_stops_further_chunk_delivery ... ok
+test replay_stream_enforces_bounded_memory_limits_per_request ... ok
+test replay_stream_reports_first_byte_metric_and_chunk_order ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.16s
+
+     Running tests/replay_memory_bounds.rs (target/debug/deps/replay_memory_bounds-a3bda008e794b4ca)
+
+running 1 test
+test replay_large_stream_rss_stays_within_budget ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.28s
+
+     Running tests/transport_adapter_conformance_compile.rs (target/debug/deps/transport_adapter_conformance_compile-39970a7e20eab71f)
+
+running 4 tests
+test adapter_wiring_factory_compiles_with_shared_conformance_harness ... ok
+test adapters_expose_consistent_error_for_recv_without_events ... ok
+test conformance_harness_produces_parity_trace_for_quic_and_ws ... ok
+test transport_adapter_contract_compiles_for_quic_and_ws ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_adapter_parity_conformance.rs (target/debug/deps/transport_adapter_parity_conformance-ec28b32612f9f7a3)
+
+running 2 tests
+test conformance_suite_produces_identical_canonical_traces_for_quic_and_ws ... ok
+test conformance_suite_references_transport_parity_contract_document ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ws_adapter_integration.rs (target/debug/deps/ws_adapter_integration-3a023e69ac5595ab)
+
+running 5 tests
+test ws_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline ... ok
+test ws_flow_control_config_limits_new_streams ... ok
+test ws_handshake_connects_and_emits_connected_event ... ok
+test ws_rejects_invalid_flow_control_config ... ok
+test ws_stream_lifecycle_supports_send_recv_and_close ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

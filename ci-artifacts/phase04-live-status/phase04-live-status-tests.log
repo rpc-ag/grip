@@ -1,0 +1,23 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/phase04_live_operator_status_ux.rs (target/debug/deps/phase04_live_operator_status_ux-bec883ebb5c456cc)
+
+running 2 tests
+test phase04_live_operator_status_ux_plain_mode_exposes_degraded_and_failover_fields ... ok
+test phase04_live_operator_status_ux_surfaces_rollout_and_failover_state ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_live_operator_status_ux_doc.rs (target/debug/deps/phase04_live_operator_status_ux_doc-0d46ce94136a8952)
+
+running 1 test
+test phase04_live_operator_status_ux_doc_covers_live_confidence_and_rollout_failover_fields ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_live_operator_status_ux_runner.rs (target/debug/deps/phase04_live_operator_status_ux_runner-f965a2dbcdd33eb7)
+
+running 1 test
+test phase04_live_operator_status_ux_runner_executes_tests_and_writes_dashboard_artifact ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

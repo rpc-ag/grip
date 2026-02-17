@@ -1,0 +1,25 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/phase03_introspection_resilience.rs (target/debug/deps/phase03_introspection_resilience-2912e528e848e7e3)
+
+running 4 tests
+test deterministic_chaos_mode_is_seed_reproducible_and_seed_sensitive ... ok
+test internal_event_ring_buffer_is_bounded_and_ordered ... ok
+test phase03_introspection_resilience_generates_report_for_ring_buffer_chaos_and_self_protection ... ok
+test runtime_self_protection_transitions_to_degraded_then_fatal ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_introspection_resilience_doc.rs (target/debug/deps/phase03_introspection_resilience_doc-7722568f8da8d488)
+
+running 1 test
+test phase03_introspection_resilience_docs_cover_ring_buffer_chaos_and_self_protection ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_introspection_resilience_runner.rs (target/debug/deps/phase03_introspection_resilience_runner-8c163b3fd61b9275)
+
+running 1 test
+test phase03_introspection_resilience_runner_executes_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/phase04_incident_telemetry_bundle.rs (target/debug/deps/phase04_incident_telemetry_bundle-1be16d768d4134ca)
+
+running 3 tests
+test incident_telemetry_bundle_detects_payload_mutation ... ok
+test incident_telemetry_bundle_rejects_invalid_digests_and_duplicate_artifacts ... ok
+test phase04_incident_telemetry_bundle_standardizes_bundle_and_writes_artifacts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_incident_telemetry_bundle_doc.rs (target/debug/deps/phase04_incident_telemetry_bundle_doc-2f8641d737b8b4cd)
+
+running 1 test
+test phase04_incident_telemetry_bundle_doc_covers_schema_reproducibility_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_incident_telemetry_bundle_runner.rs (target/debug/deps/phase04_incident_telemetry_bundle_runner-f1e89ca7f5de884a)
+
+running 1 test
+test phase04_incident_telemetry_bundle_runner_executes_and_emits_artifacts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

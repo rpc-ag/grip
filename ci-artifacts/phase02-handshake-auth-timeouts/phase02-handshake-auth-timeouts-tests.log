@@ -1,0 +1,45 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/phase02_handshake_auth_timeout_doc.rs (target/debug/deps/phase02_handshake_auth_timeout_doc-789e6d5800c38ad0)
+
+running 1 test
+test phase02_handshake_auth_timeout_doc_covers_quic_ws_timeout_contract_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_handshake_auth_timeout_runner.rs (target/debug/deps/phase02_handshake_auth_timeout_runner-5d122b1528561b8b)
+
+running 1 test
+test phase02_handshake_auth_timeout_runner_executes_timeout_test_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/quic_adapter_integration.rs (target/debug/deps/quic_adapter_integration-4330967bc802fa79)
+
+running 5 tests
+test quic_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline ... ok
+test quic_flow_control_config_limits_new_streams ... ok
+test quic_handshake_connects_and_emits_connected_event ... ok
+test quic_rejects_invalid_flow_control_config ... ok
+test quic_stream_lifecycle_supports_send_recv_and_close ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_handshake_auth_timeouts.rs (target/debug/deps/transport_handshake_auth_timeouts-202f42c1e8efa9cb)
+
+running 2 tests
+test quic_and_ws_auth_timeout_is_reported_and_recoverable ... ok
+test quic_and_ws_handshake_timeout_is_reported_and_recoverable ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ws_adapter_integration.rs (target/debug/deps/ws_adapter_integration-3a023e69ac5595ab)
+
+running 5 tests
+test ws_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline ... ok
+test ws_flow_control_config_limits_new_streams ... ok
+test ws_handshake_connects_and_emits_connected_event ... ok
+test ws_rejects_invalid_flow_control_config ... ok
+test ws_stream_lifecycle_supports_send_recv_and_close ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

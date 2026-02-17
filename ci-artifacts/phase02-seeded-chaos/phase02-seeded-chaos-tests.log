@@ -1,0 +1,45 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running tests/phase02_data_plane_version_migration.rs (target/debug/deps/phase02_data_plane_version_migration-a2373a2f4782b9be)
+
+running 2 tests
+test data_plane_version_migration_matrix_accepts_only_current_schema ... ok
+test unsupported_schema_rejection_is_deterministic_across_retries ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_data_plane_version_migration_doc.rs (target/debug/deps/phase02_data_plane_version_migration_doc-06251e1015b36b36)
+
+running 1 test
+test phase02_data_plane_version_migration_doc_covers_matrix_and_reject_path ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_replay_cap_enforcement.rs (target/debug/deps/phase02_replay_cap_enforcement-4ccf66bc3655fc20)
+
+running 2 tests
+test replay_cap_enforces_hard_max_length_and_start_index_normalization ... ok
+test replay_cap_honors_client_window_backpressure_timeout ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.31s
+
+     Running tests/phase02_replay_cap_operations_doc.rs (target/debug/deps/phase02_replay_cap_operations_doc-f8eec40a5b31a068)
+
+running 1 test
+test phase02_replay_cap_operations_doc_covers_defaults_caps_and_operational_impact ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_seeded_chaos_doc.rs (target/debug/deps/phase02_seeded_chaos_doc-de29c4de48459b44)
+
+running 1 test
+test phase02_seeded_chaos_doc_covers_transport_persistence_fault_scenarios_and_seed_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_seeded_transport_persistence_chaos.rs (target/debug/deps/phase02_seeded_transport_persistence_chaos-fc068c1d95d2e449)
+
+running 1 test
+test seeded_transport_persistence_chaos_profiles_cover_delay_drop_reset_and_slow_storage ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.21s
+

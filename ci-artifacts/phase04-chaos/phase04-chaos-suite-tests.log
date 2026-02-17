@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running tests/phase04_chaos_suite.rs (target/debug/deps/phase04_chaos_suite-5bfb32d219175795)
+
+running 3 tests
+test chaos_suite_flags_dependency_partition_and_overload_failures ... ok
+test chaos_suite_rejects_invalid_thresholds_and_observations ... ok
+test phase04_chaos_suite_generates_report_for_dependency_partition_and_overload ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_chaos_suite_doc.rs (target/debug/deps/phase04_chaos_suite_doc-f2efb7b369430ab8)
+
+running 1 test
+test phase04_chaos_suite_doc_covers_dependency_partition_overload_and_runner_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_chaos_suite_runner.rs (target/debug/deps/phase04_chaos_suite_runner-5d7aaadd7913929f)
+
+running 1 test
+test phase04_chaos_suite_runner_executes_tests_and_publishes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

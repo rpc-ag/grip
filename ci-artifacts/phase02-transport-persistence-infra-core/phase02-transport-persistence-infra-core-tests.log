@@ -1,0 +1,127 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running tests/commit_policy_benchmark.rs (target/debug/deps/commit_policy_benchmark-6238f646cf9cf618)
+
+running 1 test
+test commit_policy_benchmark_reports_p95_p99_against_targets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/data_plane_metadata_schema_doc.rs (target/debug/deps/data_plane_metadata_schema_doc-5d5355b3653f029d)
+
+running 1 test
+test data_plane_metadata_schema_doc_covers_version_matrix_and_failure_modes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_commit_policy_benchmark_doc.rs (target/debug/deps/phase02_commit_policy_benchmark_doc-674b02cc329ba121)
+
+running 1 test
+test phase02_commit_policy_benchmark_doc_covers_profiles_targets_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_commit_policy_benchmark_runner.rs (target/debug/deps/phase02_commit_policy_benchmark_runner-f29466d8b5c80ccf)
+
+running 1 test
+test phase02_commit_policy_benchmark_runner_executes_benchmark_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_replay_cap_enforcement.rs (target/debug/deps/phase02_replay_cap_enforcement-4ccf66bc3655fc20)
+
+running 2 tests
+test replay_cap_enforces_hard_max_length_and_start_index_normalization ... ok
+test replay_cap_honors_client_window_backpressure_timeout ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.34s
+
+     Running tests/phase02_replay_cap_operations_doc.rs (target/debug/deps/phase02_replay_cap_operations_doc-f8eec40a5b31a068)
+
+running 1 test
+test phase02_replay_cap_operations_doc_covers_defaults_caps_and_operational_impact ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_transport_persistence_infra_core_doc.rs (target/debug/deps/phase02_transport_persistence_infra_core_doc-01944b036fde59da)
+
+running 1 test
+test phase02_transport_persistence_infra_core_doc_covers_tasks_99_through_103_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_transport_persistence_infra_core_runner.rs (target/debug/deps/phase02_transport_persistence_infra_core_runner-74d62b447740b596)
+
+running 1 test
+test phase02_transport_persistence_infra_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/quic_adapter_integration.rs (target/debug/deps/quic_adapter_integration-4330967bc802fa79)
+
+running 6 tests
+test quic_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline ... ok
+test quic_flow_control_config_limits_new_streams ... ok
+test quic_handshake_connects_and_emits_connected_event ... ok
+test quic_rejects_invalid_flow_control_config ... ok
+test quic_stream_lifecycle_supports_send_recv_and_close ... ok
+test quic_transport_profile_applies_flow_control_settings ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rkyv_metadata_schema.rs (target/debug/deps/rkyv_metadata_schema-80a4053a9eadbf3a)
+
+running 4 tests
+test metadata_header_compatibility_rejects_unsupported_versions ... ok
+test metadata_header_rejects_invalid_payload ... ok
+test metadata_header_rejects_payload_length_overflow ... ok
+test metadata_header_round_trip_encodes_and_decodes_current_schema ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rkyv_validation_fuzz.rs (target/debug/deps/rkyv_validation_fuzz-be285290c7ef2dd7)
+
+running 1 test
+test metadata_header_malformed_corpus_rejects_deterministically_without_panic ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/spawn_instrumentation.rs (target/debug/deps/spawn_instrumentation-ef8ac2c0e9c0cb0d)
+
+running 8 tests
+test persistence_tasks_emit_task_name_and_parent_id_fields ... ok
+test phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+test spawn_wrapper_emits_non_root_parent_id_with_parent_span ... ok
+test spawn_wrapper_emits_root_parent_id_without_parent_span ... ok
+test spawn_wrapper_rejects_empty_task_name ... ok
+test tracing_validator_rejects_runtime_task_missing_parent_id ... ok
+test tracing_validator_rejects_runtime_task_missing_task_name ... ok
+test transport_and_persistence_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/spawn_instrumentation_doc.rs (target/debug/deps/spawn_instrumentation_doc-19021e2a5e7d347d)
+
+running 1 test
+test spawn_instrumentation_doc_covers_phase_03_enforcement_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_buffer_pool_doc.rs (target/debug/deps/transport_buffer_pool_doc-efcc23539239b269)
+
+running 1 test
+test transport_buffer_pool_doc_covers_lease_model_and_acceptance_threshold ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ws_adapter_integration.rs (target/debug/deps/ws_adapter_integration-3a023e69ac5595ab)
+
+running 6 tests
+test ws_buffer_pool_p99_fresh_allocations_stays_within_plus_10_percent_baseline ... ok
+test ws_flow_control_config_limits_new_streams ... ok
+test ws_handshake_connects_and_emits_connected_event ... ok
+test ws_rejects_invalid_flow_control_config ... ok
+test ws_stream_lifecycle_supports_send_recv_and_close ... ok
+test ws_transport_profile_applies_flow_control_settings ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,15 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/packet_loss_chaos.rs (target/debug/deps/packet_loss_chaos-8bba76ff8fa5bef9)
+
+running 1 test
+test packet_loss_chaos_profiles_keep_adapters_stable_and_reconnectable ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reconnect_storm_multi_client.rs (target/debug/deps/reconnect_storm_multi_client-c399c370059fb71f)
+
+running 1 test
+test reconnect_storm_multi_client_harness_bounds_retry_rate_and_queue_depth ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

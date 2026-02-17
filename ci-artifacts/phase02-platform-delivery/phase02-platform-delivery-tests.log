@@ -1,0 +1,80 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/phase02_async_debug_profile_tooling.rs (target/debug/deps/phase02_async_debug_profile_tooling-dd47b75b6e693089)
+
+running 2 tests
+test phase02_async_debug_runbook_covers_tokio_console_transport_persistence_workflow ... ok
+test phase02_async_debug_wiring_keeps_console_subscriber_profile_and_env_controls ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_chaos_jobs_ci.rs (target/debug/deps/phase02_chaos_jobs_ci-18d1e56f1ecf1d98)
+
+running 1 test
+test phase02_chaos_jobs_workflow_wires_ci_nightly_and_failure_artifacts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_chaos_jobs_doc.rs (target/debug/deps/phase02_chaos_jobs_doc-c6afce0026de5aae)
+
+running 1 test
+test phase02_chaos_jobs_doc_covers_schedule_commands_and_artifact_retention ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_chaos_profile_runner.rs (target/debug/deps/phase02_chaos_profile_runner-bf638477b9bf7a9b)
+
+running 1 test
+test phase02_chaos_profile_runner_executes_seeded_packet_loss_and_reconnect_scenarios ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase02_platform_delivery_closure_runner.rs (target/debug/deps/phase02_platform_delivery_closure_runner-dcf66124ed9367f9)
+
+running 1 test
+test phase02_platform_delivery_closure_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_persistence_metrics_exporter.rs (target/debug/deps/transport_persistence_metrics_exporter-d99c470017f6d284)
+
+running 1 test
+test metrics_endpoint_exposes_transport_and_persistence_counters ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/transport_persistence_metrics_exporter_doc.rs (target/debug/deps/transport_persistence_metrics_exporter_doc-9c441173994b0e8f)
+
+running 1 test
+test transport_persistence_metrics_exporter_doc_covers_endpoint_and_staging_visibility ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_profile_config.rs (target/debug/deps/transport_profile_config-2866219ea8263678)
+
+running 3 tests
+test config_smoke_loads_default_transport_profile ... ok
+test config_smoke_loads_dev_transport_profile ... ok
+test config_smoke_loads_high_throughput_transport_profile ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_profile_config_doc.rs (target/debug/deps/transport_profile_config_doc-582246d87ef37cca)
+
+running 1 test
+test transport_profile_config_doc_covers_precedence_and_profile_matrix ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# Phase 02 Chaos Profile Report
+
+- Result: PASS
+- Seed: `20260216`
+- Scope:
+  - deterministic packet-loss chaos profile
+  - deterministic reconnect-storm multi-client profile
+
+## Verification
+
+```bash
+PHASE02_CHAOS_SEED=20260216 cargo test --test packet_loss_chaos --test reconnect_storm_multi_client -- --test-threads=1
+```

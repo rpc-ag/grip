@@ -1,0 +1,99 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/debug/deps/grip-bed97c9eb9b92903)
+
+running 1 test
+test runtime::actor_graph::tests::core_workers_compile_against_actor_trait ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 102 filtered out; finished in 0.00s
+
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running tests/actor_overflow.rs (target/debug/deps/actor_overflow-df1d91ff4561d5ef)
+
+running 2 tests
+test actor_mailbox_overflow_maps_to_deterministic_error_code_per_actor ... ok
+test overflow_harness_fills_inboxes_to_capacity_with_stable_memory ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/actor_skeleton_graph.rs (target/debug/deps/actor_skeleton_graph-0a6908a745186a87)
+
+running 1 test
+test actor_graph_starts_workers_in_order_and_shuts_down_gracefully ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/config_budget_validation.rs (target/debug/deps/config_budget_validation-d6e97e7dc42c9613)
+
+running 4 tests
+test config_validation_rejects_insufficient_fd_budget ... ok
+test config_validation_rejects_insufficient_memory_budget ... ok
+test mailbox_capacity_validation_rejects_zero_capacity ... ok
+test resource_budget_math_derives_expected_weighted_mailbox_capacities ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mailbox_mode_transitions.rs (target/debug/deps/mailbox_mode_transitions-c47579b66a2dc493)
+
+running 3 tests
+test actor_graph_rejects_new_control_messages_after_drain_transition ... ok
+test mailbox_mode_state_enforces_linear_transition_order ... ok
+test mailbox_mode_state_rejects_out_of_order_transition ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_definition_of_done_core_doc.rs (target/debug/deps/phase01_definition_of_done_core_doc-7e947cc78d14df6d)
+
+running 1 test
+test phase01_definition_of_done_core_doc_covers_definition_of_done_contract_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_definition_of_done_core_runner.rs (target/debug/deps/phase01_definition_of_done_core_runner-fb8d8ae81a317226)
+
+running 1 test
+test phase01_definition_of_done_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rust_house_gates_ci.rs (target/debug/deps/rust_house_gates_ci-cf0a211a97bcedc9)
+
+running 1 test
+test rust_house_gates_workflow_enforces_fmt_clippy_and_test_jobs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/saturation_guardrail.rs (target/debug/deps/saturation_guardrail-64779df90e7cbe9d)
+
+running 4 tests
+test degraded_guardrail_triggers_after_sixty_seconds_above_ninety_five_percent ... ok
+test exact_ninety_percent_does_not_trigger_warning_signal ... ok
+test guardrail_recovers_when_pressure_drops ... ok
+test warning_guardrail_triggers_after_thirty_seconds_above_ninety_percent ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/shutdown_coordinator.rs (target/debug/deps/shutdown_coordinator-d0fa72ee4df693d7)
+
+running 4 tests
+test shutdown_coordinator_reports_graceful_summary ... ok
+test shutdown_coordinator_returns_timeout_for_stuck_worker ... ok
+test shutdown_race_with_inflight_commands_finishes_without_deadlock ... ok
+test shutdown_race_with_inflight_commands_preserves_timeout_cancellation_outcome ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/spawn_instrumentation.rs (target/debug/deps/spawn_instrumentation-ef8ac2c0e9c0cb0d)
+
+running 8 tests
+test persistence_tasks_emit_task_name_and_parent_id_fields ... ok
+test phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+test spawn_wrapper_emits_non_root_parent_id_with_parent_span ... ok
+test spawn_wrapper_emits_root_parent_id_without_parent_span ... ok
+test spawn_wrapper_rejects_empty_task_name ... ok
+test tracing_validator_rejects_runtime_task_missing_parent_id ... ok
+test tracing_validator_rejects_runtime_task_missing_task_name ... ok
+test transport_and_persistence_modules_use_spawn_wrapper_instead_of_tokio_spawn ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

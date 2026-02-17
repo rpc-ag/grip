@@ -1,0 +1,53 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running tests/metrics_schema_snapshot.rs (target/debug/deps/metrics_schema_snapshot-46f161537c4e585e)
+
+running 2 tests
+test metrics_emitters_record_decode_success_and_classed_errors ... ok
+test metrics_schema_snapshot_matches_centralized_descriptor_contract ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_latency_attribution.rs (target/debug/deps/phase03_latency_attribution-5c81c0324d9e0456)
+
+running 2 tests
+test latency_attribution_pipeline_emits_decomposition_histograms_and_report ... ok
+test latency_attribution_pipeline_rejects_reported_total_mismatch ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_metric_label_policy.rs (target/debug/deps/phase03_metric_label_policy-f8c8c41b7ff6c662)
+
+running 2 tests
+test metric_label_policy_accepts_only_allowlisted_keys_and_values ... ok
+test metric_label_policy_blocks_dynamic_unknown_and_duplicate_labels ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_metrics_latency_docs.rs (target/debug/deps/phase03_metrics_latency_docs-8a9b412e8030a669)
+
+running 1 test
+test phase03_metrics_label_policy_and_latency_docs_cover_contracts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_metrics_latency_runner.rs (target/debug/deps/phase03_metrics_latency_runner-c6b4748a977bce38)
+
+running 1 test
+test phase03_metrics_latency_runner_executes_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase03_telemetry_schema_doc.rs (target/debug/deps/phase03_telemetry_schema_doc-16e61864ef7be6fa)
+
+running 1 test
+test phase03_telemetry_schema_doc_covers_metric_names_labels_cardinality_and_review_record ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transport_persistence_metrics_exporter.rs (target/debug/deps/transport_persistence_metrics_exporter-d99c470017f6d284)
+
+running 1 test
+test metrics_endpoint_exposes_transport_and_persistence_counters ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+

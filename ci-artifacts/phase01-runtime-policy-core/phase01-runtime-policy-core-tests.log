@@ -1,0 +1,67 @@
+   Compiling grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.40s
+     Running tests/actor_supervision_wiring.rs (target/debug/deps/actor_supervision_wiring-6fdfb4047fe6dc46)
+
+running 2 tests
+test worker_failure_decisions_route_to_expected_actions ... ok
+test worker_supervision_strategy_map_matches_phase01_contract ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/config_budget_validation.rs (target/debug/deps/config_budget_validation-d6e97e7dc42c9613)
+
+running 4 tests
+test config_validation_rejects_insufficient_fd_budget ... ok
+test config_validation_rejects_insufficient_memory_budget ... ok
+test mailbox_capacity_validation_rejects_zero_capacity ... ok
+test resource_budget_math_derives_expected_weighted_mailbox_capacities ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mailbox_mode_transitions.rs (target/debug/deps/mailbox_mode_transitions-c47579b66a2dc493)
+
+running 3 tests
+test actor_graph_rejects_new_control_messages_after_drain_transition ... ok
+test mailbox_mode_state_enforces_linear_transition_order ... ok
+test mailbox_mode_state_rejects_out_of_order_transition ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/overload_tiering_runtime_scaffold.rs (target/debug/deps/overload_tiering_runtime_scaffold-bebef880e645931f)
+
+running 1 test
+test overload_boundary_classification_and_actions_match_phase01_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_policy_core_doc.rs (target/debug/deps/phase01_runtime_policy_core_doc-0a1cf4f69493a9a7)
+
+running 1 test
+test phase01_runtime_policy_core_doc_covers_tasks_90_through_93_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_policy_core_runner.rs (target/debug/deps/phase01_runtime_policy_core_runner-cc045bb79bac82bb)
+
+running 1 test
+test phase01_runtime_policy_core_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/runtime_budget_contract.rs (target/debug/deps/runtime_budget_contract-cc7ad5d89b9ed3a0)
+
+running 1 test
+test budget_derived_capacities_boot_actor_graph_and_shutdown_gracefully ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/supervision_policy.rs (target/debug/deps/supervision_policy-bef369bd49d837dc)
+
+running 4 tests
+test escalate_strategy_always_escalates ... ok
+test fatal_strategy_chooses_stop_runtime ... ok
+test restart_strategy_applies_exponential_backoff_then_escalates ... ok
+test supervision_rejects_invalid_failure_count ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/phase04_hook_lifecycle.rs (target/debug/deps/phase04_hook_lifecycle-f3ab6ffe3702c59c)
+
+running 3 tests
+test hook_lifecycle_rejects_duplicate_hook_entry ... ok
+test hook_lifecycle_rejects_missing_required_hook ... ok
+test phase04_hook_lifecycle_defines_versioned_contract_and_writes_artifacts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_hook_lifecycle_doc.rs (target/debug/deps/phase04_hook_lifecycle_doc-78834d0cfac44ccc)
+
+running 1 test
+test phase04_hook_lifecycle_doc_covers_versioned_hooks_and_timeout_policy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_hook_lifecycle_runner.rs (target/debug/deps/phase04_hook_lifecycle_runner-2e4b47b447883907)
+
+running 1 test
+test phase04_hook_lifecycle_runner_executes_tests_and_emits_artifacts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,63 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running tests/config_budget_validation.rs (target/debug/deps/config_budget_validation-d6e97e7dc42c9613)
+
+running 4 tests
+test config_validation_rejects_insufficient_fd_budget ... ok
+test config_validation_rejects_insufficient_memory_budget ... ok
+test mailbox_capacity_validation_rejects_zero_capacity ... ok
+test resource_budget_math_derives_expected_weighted_mailbox_capacities ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fairness_starvation.rs (target/debug/deps/fairness_starvation-16f8446526a2fb96)
+
+running 3 tests
+test fairness_queue_preserves_global_progress_for_all_active_sessions ... ok
+test fairness_queue_rejects_per_session_overflow ... ok
+test noisy_session_cannot_starve_other_sessions_under_round_robin ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/isolation_pool_saturation.rs (target/debug/deps/isolation_pool_saturation-3f167d1eeafb14bd)
+
+running 3 tests
+test saturation_detection_covers_all_isolation_pools_with_overload_signals ... ok
+test saturation_detection_rejects_invalid_threshold_ordering ... ok
+test saturation_detection_uses_queue_pressure_for_warning_level ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_safety_guards_doc.rs (target/debug/deps/phase01_runtime_safety_guards_doc-82329d8b9dc285b0)
+
+running 1 test
+test phase01_runtime_safety_guards_doc_covers_tasks_107_through_111_and_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase01_runtime_safety_guards_runner.rs (target/debug/deps/phase01_runtime_safety_guards_runner-b2fdaa1c6a6fec99)
+
+running 1 test
+test phase01_runtime_safety_guards_runner_executes_suite_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/saturation_guardrail.rs (target/debug/deps/saturation_guardrail-64779df90e7cbe9d)
+
+running 4 tests
+test degraded_guardrail_triggers_after_sixty_seconds_above_ninety_five_percent ... ok
+test exact_ninety_percent_does_not_trigger_warning_signal ... ok
+test guardrail_recovers_when_pressure_drops ... ok
+test warning_guardrail_triggers_after_thirty_seconds_above_ninety_percent ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/supervision_policy.rs (target/debug/deps/supervision_policy-bef369bd49d837dc)
+
+running 4 tests
+test escalate_strategy_always_escalates ... ok
+test fatal_strategy_chooses_stop_runtime ... ok
+test restart_strategy_applies_exponential_backoff_then_escalates ... ok
+test supervision_rejects_invalid_failure_count ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

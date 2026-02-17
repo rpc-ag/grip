@@ -1,0 +1,26 @@
+{
+  "format_kind": "grip.extensibility.process_boundary_contract",
+  "schema_version": "v1.0",
+  "ipc_transport": "unix_domain_socket",
+  "message_kinds": [
+    "invoke_hook",
+    "hook_result",
+    "heartbeat",
+    "shutdown",
+    "audit_event"
+  ],
+  "sandbox": {
+    "out_of_process_required": true,
+    "deny_network_egress": true,
+    "kill_on_timeout": true,
+    "require_signed_packages": true,
+    "require_capability_grants": true,
+    "audit_each_invocation": true
+  },
+  "quotas": {
+    "cpu_limit_percent": 20,
+    "memory_limit_mib": 128,
+    "policy_eval_timeout_budget_ms": 250,
+    "hook_timeout_budget_ms": 1000
+  }
+}

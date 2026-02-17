@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running tests/phase04_dr_game_day_validation.rs (target/debug/deps/phase04_dr_game_day_validation-39d0eae88627d8f0)
+
+running 3 tests
+test game_day_validator_enforces_cto_rto_rpo_targets_for_oss_and_enterprise ... ok
+test game_day_validator_handles_missing_observation_and_invalid_inputs ... ok
+test game_day_validator_reports_target_breaches_and_cadence_failures ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_game_day_validation_doc.rs (target/debug/deps/phase04_dr_game_day_validation_doc-391eaa8c2d2a1c96)
+
+running 1 test
+test phase04_dr_game_day_doc_covers_objectives_schedule_and_automation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/phase04_dr_game_day_validation_runner.rs (target/debug/deps/phase04_dr_game_day_validation_runner-11f63bb71a670531)
+
+running 1 test
+test phase04_dr_game_day_validation_script_runs_tests_and_writes_report ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
