@@ -17,7 +17,7 @@ use serde::Deserialize;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const AUTH_TOKEN_ENV: &str = "GRIP_TOKEN";
 const AUTH_TOKEN_FILE_ENV: &str = "GRIP_AUTH_TOKEN_FILE";
@@ -54,8 +54,15 @@ async fn run() -> Result<(), GripError> {
         ValidatedCommand::Http(http) => {
             let token = load_auth_token()?;
             if http.oneshot {
-                let created =
-                    create_http_tunnel(&edge, &token, http.port, http.port, &http.path).await?;
+                let created = create_http_tunnel(
+                    &edge,
+                    &token,
+                    http.port,
+                    http.port,
+                    &http.path,
+                    http.tunnel_id.as_deref(),
+                )
+                .await?;
                 println!(
                     "http tunnel created: id={} name={} local_port={}",
                     created.id, created.name, http.port
@@ -65,18 +72,32 @@ async fn run() -> Result<(), GripError> {
                     edge.tunnel_public_url(&created.id, &http.path, &tunnel_base_domain)
                 );
             } else {
-                run_http_relay_session(&edge, &token, http.port, &http.path, &tunnel_base_domain)
-                    .await?;
+                run_http_relay_session(
+                    &edge,
+                    &token,
+                    http.port,
+                    &http.path,
+                    &tunnel_base_domain,
+                    http.tunnel_id.as_deref(),
+                )
+                .await?;
             }
         }
         ValidatedCommand::Tcp(tcp) => {
             let token = load_auth_token()?;
-            let idempotency_key = unique_idempotency_key("tcp-create", &[tcp.port.to_string()]);
+            let idempotency_key = unique_idempotency_key(
+                "tcp-create",
+                &[
+                    tcp.port.to_string(),
+                    tcp.tunnel_id.clone().unwrap_or_default(),
+                ],
+            );
             let created = edge
                 .create_tunnel(
                     &token,
                     &idempotency_key,
                     CreateTunnelRequest {
+                        tunnel_id: tcp.tunnel_id.clone(),
                         name: format!("tcp-{}", tcp.port),
                         protocol: TunnelProtocol::Tcp,
                         destination_port: tcp.port,
@@ -129,15 +150,8 @@ impl EdgeClient {
     async fn validate_token(&self, token: &str) -> Result<EdgeValidateTokenResponse, GripError> {
         let url = format!("{}/v1/tokens/validate", self.base_url);
         let response = self
-            .http
-            .get(&url)
-            .bearer_auth(token)
-            .send()
-            .await
-            .map_err(|source| CliRuntimeError::EdgeRequestFailed {
-                url: url.clone(),
-                source,
-            })?;
+            .send_with_retry("GET", &url, || self.http.get(&url).bearer_auth(token))
+            .await?;
         decode_response(response, url).await
     }
 
@@ -149,17 +163,14 @@ impl EdgeClient {
     ) -> Result<Tunnel, GripError> {
         let url = format!("{}/v1/tunnels", self.base_url);
         let response = self
-            .http
-            .post(&url)
-            .bearer_auth(token)
-            .header("Idempotency-Key", idempotency_key)
-            .json(&request)
-            .send()
-            .await
-            .map_err(|source| CliRuntimeError::EdgeRequestFailed {
-                url: url.clone(),
-                source,
-            })?;
+            .send_with_retry("POST", &url, || {
+                self.http
+                    .post(&url)
+                    .bearer_auth(token)
+                    .header("Idempotency-Key", idempotency_key)
+                    .json(&request)
+            })
+            .await?;
 
         let created: EdgeCreateTunnelResponse = decode_response(response, url).await?;
         Ok(created.tunnel)
@@ -173,17 +184,66 @@ impl EdgeClient {
     ) -> Result<(), GripError> {
         let url = format!("{}/v1/tunnels/{tunnel_id}", self.base_url);
         let response = self
-            .http
-            .delete(&url)
-            .bearer_auth(token)
-            .header("Idempotency-Key", idempotency_key)
-            .send()
-            .await
-            .map_err(|source| CliRuntimeError::EdgeRequestFailed {
-                url: url.clone(),
-                source,
-            })?;
+            .send_with_retry("DELETE", &url, || {
+                self.http
+                    .delete(&url)
+                    .bearer_auth(token)
+                    .header("Idempotency-Key", idempotency_key)
+            })
+            .await?;
         decode_empty_response(response, url).await
+    }
+
+    async fn send_with_retry<F>(
+        &self,
+        method: &'static str,
+        url: &str,
+        make_request: F,
+    ) -> Result<reqwest::Response, GripError>
+    where
+        F: Fn() -> reqwest::RequestBuilder,
+    {
+        let mut attempt = 0usize;
+        loop {
+            let started = Instant::now();
+            match make_request().send().await {
+                Ok(response) => {
+                    eprintln!(
+                        "[edge] {} {} -> {} ({} ms)",
+                        method,
+                        url,
+                        response.status().as_u16(),
+                        started.elapsed().as_millis()
+                    );
+                    return Ok(response);
+                }
+                Err(source) => {
+                    eprintln!(
+                        "[edge] {} {} -> transport_error ({} ms): {}",
+                        method,
+                        url,
+                        started.elapsed().as_millis(),
+                        source
+                    );
+
+                    if attempt == 0 && is_retriable_edge_error(&source) {
+                        eprintln!(
+                            "[edge] connection failed, reconnecting in 3s and retrying {} {}",
+                            method, url
+                        );
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        attempt += 1;
+                        continue;
+                    }
+
+                    return Err(CliRuntimeError::EdgeRequestFailed {
+                        url: url.to_string(),
+                        source,
+                    }
+                    .into());
+                }
+            }
+        }
     }
 
     fn tunnel_public_url(&self, tunnel_id: &str, path: &str, tunnel_base_domain: &str) -> String {
@@ -201,6 +261,7 @@ async fn create_http_tunnel(
     local_port: u16,
     destination_port: u16,
     path: &str,
+    tunnel_id: Option<&str>,
 ) -> Result<Tunnel, GripError> {
     let idempotency_key = unique_idempotency_key(
         "http-create",
@@ -208,12 +269,14 @@ async fn create_http_tunnel(
             local_port.to_string(),
             destination_port.to_string(),
             path.to_string(),
+            tunnel_id.unwrap_or_default().to_string(),
         ],
     );
     edge.create_tunnel(
         token,
         &idempotency_key,
         CreateTunnelRequest {
+            tunnel_id: tunnel_id.map(ToOwned::to_owned),
             name: format!("http-{}", local_port),
             protocol: TunnelProtocol::Http,
             destination_port,
@@ -276,6 +339,7 @@ async fn run_http_relay_session(
     local_port: u16,
     path: &str,
     tunnel_base_domain: &str,
+    tunnel_id: Option<&str>,
 ) -> Result<(), GripError> {
     let relay_bind_address = "0.0.0.0:0";
     let relay_listener = tokio::net::TcpListener::bind(relay_bind_address)
@@ -292,7 +356,7 @@ async fn run_http_relay_session(
         })?
         .port();
 
-    let created = create_http_tunnel(edge, token, local_port, relay_port, path).await?;
+    let created = create_http_tunnel(edge, token, local_port, relay_port, path, tunnel_id).await?;
 
     println!(
         "http tunnel created: id={} name={} local_port={} relay_port={}",
@@ -370,6 +434,8 @@ async fn relay_http_request(
         state.upstream_base_url,
         uri_path_and_query(&original_uri)
     );
+    let method_name = method.as_str().to_string();
+    let started = Instant::now();
     let mut upstream_request = state.http.request(method, &target_url).body(body);
     for (name, value) in &headers {
         if name == header::HOST || is_hop_by_hop_header(name.as_str()) {
@@ -378,12 +444,28 @@ async fn relay_http_request(
         upstream_request = upstream_request.header(name, value);
     }
 
-    let upstream_response = upstream_request
-        .send()
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let upstream_response = match upstream_request.send().await {
+        Ok(response) => response,
+        Err(source) => {
+            eprintln!(
+                "[relay] {} {} -> transport_error ({} ms): {}",
+                method_name,
+                target_url,
+                started.elapsed().as_millis(),
+                source
+            );
+            return Err(StatusCode::BAD_GATEWAY);
+        }
+    };
     let status = StatusCode::from_u16(upstream_response.status().as_u16())
         .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    eprintln!(
+        "[relay] {} {} -> {} ({} ms)",
+        method_name,
+        target_url,
+        status.as_u16(),
+        started.elapsed().as_millis()
+    );
 
     let mut response_builder = Response::builder().status(status);
     for (name, value) in upstream_response.headers() {
@@ -417,6 +499,10 @@ fn is_hop_by_hop_header(name: &str) -> bool {
         || name.eq_ignore_ascii_case("trailer")
         || name.eq_ignore_ascii_case("transfer-encoding")
         || name.eq_ignore_ascii_case("upgrade")
+}
+
+fn is_retriable_edge_error(error: &reqwest::Error) -> bool {
+    error.is_connect() || error.is_timeout() || (error.status().is_none() && !error.is_builder())
 }
 
 #[derive(Debug, Deserialize)]

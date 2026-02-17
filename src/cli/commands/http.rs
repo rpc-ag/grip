@@ -10,6 +10,7 @@ so edge traffic can be forwarded to your local service.",
 Examples:
   grip http 3000
   grip http 8080 --path /api
+  grip http 8080 --tunnel-id 01khnmrv31bsawtp3k4t0p44dv
   grip http 8080 --oneshot
 "
 )]
@@ -29,4 +30,10 @@ pub struct HttpCommand {
         help = "Create the HTTP tunnel and exit without running the local relay agent."
     )]
     pub oneshot: bool,
+    #[arg(
+        long,
+        value_name = "ULID",
+        help = "Optional tunnel ULID to reserve instead of auto-generating one."
+    )]
+    pub tunnel_id: Option<String>,
 }

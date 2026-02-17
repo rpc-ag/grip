@@ -426,6 +426,64 @@ async fn create_conflict_returns_409_and_audits_ownership_mismatch() {
 }
 
 #[tokio::test]
+async fn create_with_same_requested_tunnel_id_rebinds_instead_of_name_conflict() {
+    let (app, _state) = app();
+    let requested_tunnel_id = "01khnpran6zpj1egmvdcmc8pk3";
+
+    let create_first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "create-http-3000-first")
+                .body(Body::from(
+                    json!({
+                        "tunnel_id": requested_tunnel_id,
+                        "name": "http-3000",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create_first.status(), StatusCode::CREATED);
+
+    let create_second = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "create-http-3000-second")
+                .body(Body::from(
+                    json!({
+                        "tunnel_id": requested_tunnel_id,
+                        "name": "http-3000",
+                        "protocol": "http",
+                        "destination_port": 55010
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create_second.status(), StatusCode::OK);
+    let rebound = read_json(create_second).await;
+    assert_eq!(rebound["tunnel"]["id"], requested_tunnel_id);
+    assert_eq!(rebound["tunnel"]["name"], "http-3000");
+    assert_eq!(rebound["tunnel"]["destination_port"], 55010);
+}
+
+#[tokio::test]
 async fn create_rejects_invalid_endpoint_name() {
     let (app, _state) = app();
 

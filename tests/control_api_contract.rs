@@ -59,6 +59,7 @@ async fn validate_token_endpoint_contract_success_and_error_envelope() {
 #[tokio::test]
 async fn tunnel_lifecycle_endpoints_contract_create_list_and_delete() {
     let app = app();
+    let requested_tunnel_id = "01khnmrv31bsawtp3k4t0p44dv";
 
     let create = app
         .clone()
@@ -71,6 +72,7 @@ async fn tunnel_lifecycle_endpoints_contract_create_list_and_delete() {
                 .header("idempotency-key", "contract-create-frontend-1")
                 .body(Body::from(
                     json!({
+                        "tunnel_id": requested_tunnel_id,
                         "name": "frontend",
                         "protocol": "http",
                         "destination_port": 3000
@@ -95,6 +97,7 @@ async fn tunnel_lifecycle_endpoints_contract_create_list_and_delete() {
         .as_str()
         .expect("id should be present")
         .to_string();
+    assert_eq!(tunnel_id, requested_tunnel_id);
     assert!(
         is_ulid_like(&tunnel_id),
         "expected tunnel id to be ULID-like, got `{tunnel_id}`"

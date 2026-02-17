@@ -20,6 +20,18 @@ fn http_path_validation_rejects_non_slash_prefix() {
 }
 
 #[test]
+fn http_tunnel_id_validation_rejects_non_ulid() {
+    grip_cmd()
+        .args(["http", "8080", "--tunnel-id", "not-a-ulid"])
+        .assert()
+        .failure()
+        .code(2)
+        .stderr(contains("http --tunnel-id `not-a-ulid` is invalid"))
+        .stderr(contains("grip::cli::http_tunnel_id_invalid"))
+        .stderr(contains("Use a valid ULID"));
+}
+
+#[test]
 fn login_validation_rejects_blank_token() {
     grip_cmd()
         .args(["login", "--token", " "])

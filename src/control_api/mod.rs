@@ -246,6 +246,8 @@ pub struct Tunnel {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateTunnelRequest {
+    #[serde(default)]
+    pub tunnel_id: Option<String>,
     pub name: String,
     pub protocol: TunnelProtocol,
     pub destination_port: u16,
@@ -327,6 +329,12 @@ pub enum ControlApiError {
         help("Choose a different endpoint name and retry.")
     )]
     EndpointNameConflict(String),
+    #[error("tunnel id conflict: `{0}` is already reserved")]
+    #[diagnostic(
+        code(grip::control_api::tunnel_id_conflict),
+        help("Choose a different ULID for `tunnel_id` and retry.")
+    )]
+    TunnelIdConflict(String),
     #[error("tunnel was not found")]
     #[diagnostic(
         code(grip::control_api::tunnel_not_found),
@@ -391,6 +399,7 @@ impl ControlApiError {
             Self::InvalidRequest(_) => "CONTROL_INVALID_REQUEST",
             Self::EndpointNameInvalid => "CONTROL_ENDPOINT_NAME_INVALID",
             Self::EndpointNameConflict(_) => "CONTROL_ENDPOINT_NAME_CONFLICT",
+            Self::TunnelIdConflict(_) => "CONTROL_TUNNEL_ID_CONFLICT",
             Self::TunnelNotFound => "CONTROL_TUNNEL_NOT_FOUND",
             Self::OwnerMismatch => "CONTROL_OWNER_MISMATCH",
             Self::StateUnavailable => "CONTROL_STATE_UNAVAILABLE",
@@ -413,6 +422,9 @@ impl ControlApiError {
                 "Use lowercase letters, digits, and `-` for endpoint names."
             }
             Self::EndpointNameConflict(_) => "Choose a different endpoint name and retry.",
+            Self::TunnelIdConflict(_) => {
+                "Choose a different ULID for `tunnel_id` and retry."
+            }
             Self::TunnelNotFound => "List tunnels and retry with an existing tunnel id.",
             Self::OwnerMismatch => "Use a token owned by the tunnel owner.",
             Self::StateUnavailable => {
@@ -444,6 +456,7 @@ impl ControlApiError {
             Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             Self::EndpointNameInvalid => StatusCode::BAD_REQUEST,
             Self::EndpointNameConflict(_) => StatusCode::CONFLICT,
+            Self::TunnelIdConflict(_) => StatusCode::CONFLICT,
             Self::TunnelNotFound => StatusCode::NOT_FOUND,
             Self::OwnerMismatch => StatusCode::FORBIDDEN,
             Self::StateUnavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -498,10 +511,23 @@ async fn create_tunnel(
         return render_idempotent_response(&replayed.response());
     }
 
-    let existing_endpoints = store.tunnels.values().map(|tunnel| ExistingEndpoint {
-        canonical_name: &tunnel.name,
-        owner_id: &tunnel.owner_id,
-    });
+    let requested_tunnel_id = normalize_requested_tunnel_id(payload.tunnel_id.as_deref())?;
+    if let Some(requested_id) = requested_tunnel_id.as_ref() {
+        if let Some(existing_tunnel) = store.tunnels.get(requested_id) {
+            if existing_tunnel.owner_id != owner_id {
+                return Err(ControlApiError::TunnelIdConflict(requested_id.clone()));
+            }
+        }
+    }
+
+    let existing_endpoints = store
+        .tunnels
+        .iter()
+        .filter(|(tunnel_id, _)| Some((*tunnel_id).as_str()) != requested_tunnel_id.as_deref())
+        .map(|(_, tunnel)| ExistingEndpoint {
+            canonical_name: &tunnel.name,
+            owner_id: &tunnel.owner_id,
+        });
 
     let endpoint_name = match endpoint_policy::enforce_create_policy(
         &payload.name,
@@ -529,17 +555,35 @@ async fn create_tunnel(
         }
     };
 
-    let tunnel_id = next_tunnel_id_ulid(&store);
-
-    let tunnel = Tunnel {
-        id: tunnel_id.clone(),
-        owner_id,
-        name: endpoint_name,
-        protocol: payload.protocol,
-        destination_port: payload.destination_port,
+    let (status_code, tunnel) = if let Some(requested_id) = requested_tunnel_id {
+        if let Some(existing_tunnel) = store.tunnels.get_mut(&requested_id) {
+            existing_tunnel.name = endpoint_name.clone();
+            existing_tunnel.protocol = payload.protocol;
+            existing_tunnel.destination_port = payload.destination_port;
+            (StatusCode::OK, existing_tunnel.clone())
+        } else {
+            let tunnel = Tunnel {
+                id: requested_id.clone(),
+                owner_id,
+                name: endpoint_name,
+                protocol: payload.protocol,
+                destination_port: payload.destination_port,
+            };
+            store.tunnels.insert(requested_id, tunnel.clone());
+            (StatusCode::CREATED, tunnel)
+        }
+    } else {
+        let tunnel_id = next_tunnel_id_ulid(&store);
+        let tunnel = Tunnel {
+            id: tunnel_id.clone(),
+            owner_id,
+            name: endpoint_name,
+            protocol: payload.protocol,
+            destination_port: payload.destination_port,
+        };
+        store.tunnels.insert(tunnel_id, tunnel.clone());
+        (StatusCode::CREATED, tunnel)
     };
-
-    store.tunnels.insert(tunnel_id, tunnel.clone());
 
     let response_payload = CreateTunnelResponse {
         api_version: API_VERSION,
@@ -547,7 +591,7 @@ async fn create_tunnel(
     };
     let response_body =
         serde_json::to_string(&response_payload).map_err(|_| ControlApiError::StateUnavailable)?;
-    let response = ControlPlaneResponse::new(StatusCode::CREATED.as_u16(), response_body)
+    let response = ControlPlaneResponse::new(status_code.as_u16(), response_body)
         .map_err(map_idempotency_error)?;
     store
         .idempotency
@@ -560,7 +604,7 @@ async fn create_tunnel(
         )
         .map_err(map_idempotency_error)?;
 
-    Ok((StatusCode::CREATED, Json(response_payload)).into_response())
+    Ok((status_code, Json(response_payload)).into_response())
 }
 
 async fn list_tunnels(
@@ -951,8 +995,15 @@ fn normalize_host(raw_host: &str) -> Option<String> {
 }
 
 fn normalize_create_tunnel_payload(owner_id: &str, payload: &CreateTunnelRequest) -> String {
+    let tunnel_id = payload
+        .tunnel_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_else(|| "-".to_string());
     format!(
-        "route:/v1/tunnels;verb:create;owner:{owner_id};name:{};protocol:{};destination_port:{}",
+        "route:/v1/tunnels;verb:create;owner:{owner_id};tunnel_id:{tunnel_id};name:{};protocol:{};destination_port:{}",
         payload.name.trim().to_ascii_lowercase(),
         match payload.protocol {
             TunnelProtocol::Http => "http",
@@ -960,6 +1011,21 @@ fn normalize_create_tunnel_payload(owner_id: &str, payload: &CreateTunnelRequest
         },
         payload.destination_port
     )
+}
+
+fn normalize_requested_tunnel_id(value: Option<&str>) -> Result<Option<String>, ControlApiError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+
+    let normalized = value.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return Err(ControlApiError::InvalidRequest("tunnel_id"));
+    }
+
+    let upper = normalized.to_ascii_uppercase();
+    Ulid::from_string(&upper).map_err(|_| ControlApiError::InvalidRequest("tunnel_id"))?;
+    Ok(Some(normalized))
 }
 
 fn normalize_delete_tunnel_payload(owner_id: &str, tunnel_id: &str) -> String {

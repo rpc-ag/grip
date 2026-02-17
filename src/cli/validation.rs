@@ -4,6 +4,7 @@ use crate::profile::{resolve_profile, Profile, ProfileError};
 use miette::Diagnostic;
 use std::env;
 use thiserror::Error;
+use ulid::Ulid;
 
 const DEFAULT_EDGE_BASE_URL: &str = "http://localhost:8787";
 
@@ -33,11 +34,13 @@ pub struct HttpConfig {
     pub port: u16,
     pub path: String,
     pub oneshot: bool,
+    pub tunnel_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TcpConfig {
     pub port: u16,
+    pub tunnel_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +65,18 @@ pub enum CliValidationError {
         help("Use a path such as `/` or `/api` with no whitespace.")
     )]
     HttpPathInvalid(String),
+    #[error("http --tunnel-id `{0}` is invalid: expected a ULID")]
+    #[diagnostic(
+        code(grip::cli::http_tunnel_id_invalid),
+        help("Use a valid ULID, for example `01khnmrv31bsawtp3k4t0p44dv`.")
+    )]
+    HttpTunnelIdInvalid(String),
+    #[error("tcp --tunnel-id `{0}` is invalid: expected a ULID")]
+    #[diagnostic(
+        code(grip::cli::tcp_tunnel_id_invalid),
+        help("Use a valid ULID, for example `01khnmrv31bsawtp3k4t0p44dv`.")
+    )]
+    TcpTunnelIdInvalid(String),
     #[error("edge base URL cannot be empty")]
     #[diagnostic(
         code(grip::cli::edge_url_empty),
@@ -88,13 +103,33 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
             if !is_valid_http_path(&http.path) {
                 return Err(CliValidationError::HttpPathInvalid(http.path));
             }
+            let tunnel_id = match http.tunnel_id {
+                Some(tunnel_id) => Some(
+                    normalize_ulid(tunnel_id.as_str())
+                        .ok_or(CliValidationError::HttpTunnelIdInvalid(tunnel_id))?,
+                ),
+                None => None,
+            };
             ValidatedCommand::Http(HttpConfig {
                 port: http.port,
                 path: http.path,
                 oneshot: http.oneshot,
+                tunnel_id,
             })
         }
-        Command::Tcp(tcp) => ValidatedCommand::Tcp(TcpConfig { port: tcp.port }),
+        Command::Tcp(tcp) => {
+            let tunnel_id = match tcp.tunnel_id {
+                Some(tunnel_id) => Some(
+                    normalize_ulid(tunnel_id.as_str())
+                        .ok_or(CliValidationError::TcpTunnelIdInvalid(tunnel_id))?,
+                ),
+                None => None,
+            };
+            ValidatedCommand::Tcp(TcpConfig {
+                port: tcp.port,
+                tunnel_id,
+            })
+        }
         Command::Status(status) => ValidatedCommand::Status(StatusConfig { live: status.live }),
         Command::Logout(_) => ValidatedCommand::Logout,
     };
@@ -108,6 +143,15 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
 
 fn is_valid_http_path(path: &str) -> bool {
     path.starts_with('/') && !path.chars().any(char::is_whitespace)
+}
+
+fn normalize_ulid(value: &str) -> Option<String> {
+    let normalized = value.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return None;
+    }
+    let upper = normalized.to_ascii_uppercase();
+    Ulid::from_string(&upper).ok().map(|_| normalized)
 }
 
 fn resolve_edge_base_url(cli_value: Option<&str>) -> Result<String, CliValidationError> {
