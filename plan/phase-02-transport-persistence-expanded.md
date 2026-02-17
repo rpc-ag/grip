@@ -28,11 +28,11 @@
 
 ### Definition of Done
 - [x] QUIC and WS adapters implement a shared `TransportAdapter` contract and pass conformance tests.
-- [ ] Handshake/auth, read/write, and close semantics are consistent across adapters.
-- [ ] Persistence actor uses explicit queue capacity and deterministic overflow policy.
-- [ ] Replay streaming is chunked/windowed with explicit cancellation and timeout behavior.
+- [x] Handshake/auth, read/write, and close semantics are consistent across adapters. (done 2026-02-16, tests: `cargo test --test quic_adapter_integration --test ws_adapter_integration --test transport_adapter_conformance_compile --test transport_adapter_parity_conformance -- --test-threads=1` pass; `bash scripts/phase02-expanded-transport-persistence-check.sh` pass; `cargo test --all-targets -- --test-threads=1` pass)
+- [x] Persistence actor uses explicit queue capacity and deterministic overflow policy. (done 2026-02-16, tests: `cargo test --test persistence_write_actor --test persistence_queue_backpressure_table_doc --test overload_response_mapping -- --test-threads=1` pass; `bash scripts/phase02-expanded-transport-persistence-check.sh` pass; `cargo test --all-targets -- --test-threads=1` pass)
+- [x] Replay streaming is chunked/windowed with explicit cancellation and timeout behavior. (done 2026-02-16, tests: `cargo test --test replay_chunk_streaming --test replay_memory_bounds --test replay_memory_bounds_doc -- --test-threads=1` pass; `bash scripts/phase02-expanded-transport-persistence-check.sh` pass; `cargo test --all-targets -- --test-threads=1` pass)
 - [x] CI includes chaos/fault test jobs for transport loss and reconnect storms.
-- [ ] Transport adapter loops use pooled buffer leases (no per-iteration fresh allocation in hot loop).
+- [x] Transport adapter loops use pooled buffer leases (no per-iteration fresh allocation in hot loop). (done 2026-02-16, tests: `cargo test --test quic_adapter_integration --test ws_adapter_integration --test buffer_reuse_soak --test transport_buffer_pool_doc -- --test-threads=1` pass; `bash scripts/phase02-expanded-transport-persistence-check.sh` pass; `cargo test --all-targets -- --test-threads=1` pass)
 - [x] `rkyv` + `bytecheck` is implemented for data-plane metadata schema with version gates.
 - [x] Spawn instrumentation contract (`task_name`, `parent_id`) is verified for transport/persistence tasks.
 

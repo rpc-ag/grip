@@ -70,8 +70,8 @@
 ### Track E — Extensibility
 - [x] Define versioned hook lifecycle (`pre_auth`, `post_auth`, `policy_eval`, `endpoint_lifecycle`). (done 2026-02-16, commit 45db06e709f393b744877fb4d4dcb15dae1d74b4, tests: `cargo test --test phase04_hook_lifecycle --test phase04_hook_lifecycle_runner --test phase04_hook_lifecycle_doc -- --test-threads=1` pass; `bash scripts/phase04-hook-lifecycle-check.sh` pass)
 - [x] Ship plugin SDK contracts with compatibility tests and semver policy. (done 2026-02-16, commit 177d19ebb0505bd88530964860bfde2705ea3848, tests: `cargo test --test phase04_plugin_sdk_contract --test phase04_plugin_sdk_contract_runner --test phase04_plugin_sdk_contract_doc -- --test-threads=1` pass; `bash scripts/phase04-plugin-sdk-contract-check.sh` pass)
-- [ ] Add process-boundary IPC protocol and sandbox/quota enforcement for extension execution.
-- [ ] Provide extension certification checklist (security, latency, resource profile).
+- [x] Add process-boundary IPC protocol and sandbox/quota enforcement for extension execution. (done 2026-02-16, tests: `cargo test --test phase04_extension_process_boundary --test phase04_extension_process_boundary_runner --test phase04_extension_process_boundary_doc -- --test-threads=1` pass; `bash scripts/phase04-extension-process-boundary-check.sh` pass)
+- [x] Provide extension certification checklist (security, latency, resource profile). (done 2026-02-16, tests: `cargo test --test phase04_extension_certification_checklist --test phase04_extension_certification_checklist_runner --test phase04_extension_certification_checklist_doc -- --test-threads=1` pass; `bash scripts/phase04-extension-certification-check.sh` pass)
 
 ## 4) Dependencies
 - Requires completion and stable operation of Phases 01–03 foundations.

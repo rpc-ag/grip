@@ -26,14 +26,14 @@
 - Spawned task traces include `task_name` and `parent_id` consistently across services.
 
 ### Definition of Done
-- [ ] Introspection path has queue/concurrency/timeouts with deterministic overload/failure behavior.
-- [ ] Structured logs are JSON and include correlation fields while redacting sensitive data.
+- [x] Introspection path has queue/concurrency/timeouts with deterministic overload/failure behavior. (done 2026-02-16, tests: `cargo test --test introspection_execution_guards --test introspection_execution_guards_doc --test phase03_introspection_budget_guards --test phase03_introspection_budget_guards_doc --test phase03_introspection_budget_guards_runner --test introspection_failure_isolation --test introspection_failure_isolation_doc -- --test-threads=1` pass; `bash scripts/phase03-introspection-budget-guards-check.sh` pass; `cargo test --all-targets -- --test-threads=1` pass)
+- [x] Structured logs are JSON and include correlation fields while redacting sensitive data. (done 2026-02-16, tests: `cargo test --test tracing_subscriber_profiles --test tracing_subscriber_profiles_doc -- --test-threads=1` pass; `cargo test --all-targets -- --test-threads=1` pass)
 - [x] Metrics/tracing schema is versioned and documented.
 - [x] Property tests and fuzz targets are wired into CI/nightly with ownership and triage process.
-- [ ] Release gate report is generated and reviewed by engineering + ops.
+- [x] Release gate report is generated and reviewed by engineering + ops. (done 2026-02-16, tests: `cargo test --test phase03_release_gate_workflow --test phase03_release_gate_workflow_doc --test phase03_release_gate_review_runner --test phase03_release_gate_review_doc -- --test-threads=1` pass; `PHASE03_BUDGET_SCALE=1 PHASE03_BUDGET_HARD_LIMIT_MIB=256 PHASE03_BUDGET_REPORT_PATH=ci-artifacts/phase03-release-gate-review/phase03-budget-gate-report.md PHASE03_REVIEW_REPORT_PATH=ci-artifacts/phase03-release-gate-review/phase03-release-gate-review.md PHASE03_REVIEW_ENGINEERING_REVIEWER=engineering-oncall PHASE03_REVIEW_OPS_REVIEWER=ops-oncall bash scripts/phase03-release-gate-review.sh` pass; `cargo test --all-targets -- --test-threads=1` pass)
 - [x] `tracing-subscriber` profile split is implemented (prod JSON, local pretty).
 - [x] `console-subscriber`/`tokio-console` is available for local actor/task debugging.
-- [ ] `bolero` scenarios cover stateful protocol/property fuzz paths.
+- [x] `bolero` scenarios cover stateful protocol/property fuzz paths. (done 2026-02-16, tests: `cargo test --test phase03_bolero_scenarios_layout --test phase03_bolero_scenarios_runner --test phase03_bolero_scenarios_doc -- --test-threads=1` pass; `cargo test --all-targets -- --test-threads=1` pass)
 
 ## 3) Scope control
 ### In scope
