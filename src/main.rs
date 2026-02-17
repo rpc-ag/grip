@@ -263,7 +263,7 @@ async fn run_http_relay_session(
     local_port: u16,
     path: &str,
 ) -> Result<(), GripError> {
-    let relay_bind_address = "127.0.0.1:0";
+    let relay_bind_address = "0.0.0.0:0";
     let relay_listener = tokio::net::TcpListener::bind(relay_bind_address)
         .await
         .map_err(|source| CliRuntimeError::HttpRelayBindFailed {
@@ -289,7 +289,7 @@ async fn run_http_relay_session(
         edge.base_url, created.id, path
     );
     println!(
-        "relay session active: edge -> 127.0.0.1:{} -> 127.0.0.1:{} (Ctrl-C to stop)",
+        "relay session active: edge -> relay:{} -> 127.0.0.1:{} (Ctrl-C to stop)",
         relay_port, local_port
     );
 

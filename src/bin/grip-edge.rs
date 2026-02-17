@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use axum::routing::get;
 use grip::control_api::{self, SeedToken};
 use grip::metrics::metrics_handler;
@@ -10,7 +12,8 @@ use grip::runtime::task::{spawn_task, ROOT_PARENT_ID};
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8787";
 const DEFAULT_SEED_OWNER_ID: &str = "dev-owner";
 const DEFAULT_SEED_TOKEN: &str = "dev-token";
-const DEFAULT_TUNNEL_FORWARD_HOST: &str = "127.0.0.1";
+const DEFAULT_TUNNEL_FORWARD_HOST_LOCAL: &str = "127.0.0.1";
+const DEFAULT_TUNNEL_FORWARD_HOST_DOCKER: &str = "host.docker.internal";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -74,13 +77,19 @@ struct EdgeConfig {
 
 impl EdgeConfig {
     fn from_env() -> Self {
+        let default_tunnel_forward_host = if Path::new("/.dockerenv").exists() {
+            DEFAULT_TUNNEL_FORWARD_HOST_DOCKER
+        } else {
+            DEFAULT_TUNNEL_FORWARD_HOST_LOCAL
+        };
+
         Self {
             listen_addr: env_or_default("GRIP_EDGE_LISTEN_ADDR", DEFAULT_LISTEN_ADDR),
             seed_owner_id: env_or_default("GRIP_SEED_OWNER_ID", DEFAULT_SEED_OWNER_ID),
             seed_token: env_or_default("GRIP_SEED_TOKEN", DEFAULT_SEED_TOKEN),
             tunnel_forward_host: env_or_default(
                 "GRIP_TUNNEL_FORWARD_HOST",
-                DEFAULT_TUNNEL_FORWARD_HOST,
+                default_tunnel_forward_host,
             ),
         }
     }
