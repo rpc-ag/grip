@@ -41,6 +41,14 @@ pub enum IdempotencyResolution {
     },
 }
 
+impl IdempotencyResolution {
+    pub fn response(&self) -> &ControlPlaneResponse {
+        match self {
+            Self::Executed { response, .. } | Self::Replayed { response, .. } => response,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ControlPlaneIdempotencyError {
     #[error("dedup window must be non-zero")]
@@ -116,6 +124,32 @@ impl ControlPlaneIdempotencyStore {
         now: SystemTime,
         execute: impl FnOnce() -> ControlPlaneResponse,
     ) -> Result<IdempotencyResolution, ControlPlaneIdempotencyError> {
+        if let Some(replayed) = self.replay_or_conflict(
+            request_id,
+            idempotency_key.as_ref(),
+            normalized_payload.as_ref(),
+            now,
+        )? {
+            return Ok(replayed);
+        }
+
+        let response = execute();
+        self.store_executed(
+            request_id,
+            idempotency_key,
+            normalized_payload,
+            now,
+            response,
+        )
+    }
+
+    pub fn replay_or_conflict(
+        &mut self,
+        request_id: RequestId,
+        idempotency_key: impl AsRef<str>,
+        normalized_payload: impl AsRef<str>,
+        now: SystemTime,
+    ) -> Result<Option<IdempotencyResolution>, ControlPlaneIdempotencyError> {
         self.prune_expired(now);
 
         let key = validate_non_empty(
@@ -127,23 +161,43 @@ impl ControlPlaneIdempotencyStore {
             ControlPlaneIdempotencyError::InvalidNormalizedPayload,
         )?;
 
-        if let Some(existing) = self.entries.get(key) {
-            if existing.normalized_payload == payload {
-                return Ok(IdempotencyResolution::Replayed {
-                    request_id,
-                    original_request_id: existing.request_id,
-                    response: existing.response.clone(),
-                });
-            }
+        let Some(existing) = self.entries.get(key) else {
+            return Ok(None);
+        };
 
-            return Err(ControlPlaneIdempotencyError::PayloadMismatchConflict {
-                idempotency_key: key.to_string(),
-                existing_request_id: existing.request_id,
-                conflict_status: IDEMPOTENCY_PAYLOAD_CONFLICT_STATUS,
-            });
+        if existing.normalized_payload == payload {
+            return Ok(Some(IdempotencyResolution::Replayed {
+                request_id,
+                original_request_id: existing.request_id,
+                response: existing.response.clone(),
+            }));
         }
 
-        let response = execute();
+        Err(ControlPlaneIdempotencyError::PayloadMismatchConflict {
+            idempotency_key: key.to_string(),
+            existing_request_id: existing.request_id,
+            conflict_status: IDEMPOTENCY_PAYLOAD_CONFLICT_STATUS,
+        })
+    }
+
+    pub fn store_executed(
+        &mut self,
+        request_id: RequestId,
+        idempotency_key: impl AsRef<str>,
+        normalized_payload: impl AsRef<str>,
+        now: SystemTime,
+        response: ControlPlaneResponse,
+    ) -> Result<IdempotencyResolution, ControlPlaneIdempotencyError> {
+        self.prune_expired(now);
+
+        let key = validate_non_empty(
+            idempotency_key.as_ref(),
+            ControlPlaneIdempotencyError::InvalidIdempotencyKey,
+        )?;
+        let payload = validate_non_empty(
+            normalized_payload.as_ref(),
+            ControlPlaneIdempotencyError::InvalidNormalizedPayload,
+        )?;
         let expires_at = now
             .checked_add(self.dedup_window)
             .ok_or(ControlPlaneIdempotencyError::ClockOverflow)?;
@@ -176,10 +230,10 @@ impl Default for ControlPlaneIdempotencyStore {
     }
 }
 
-fn validate_non_empty<'a>(
-    value: &'a str,
+fn validate_non_empty(
+    value: &str,
     error: ControlPlaneIdempotencyError,
-) -> Result<&'a str, ControlPlaneIdempotencyError> {
+) -> Result<&str, ControlPlaneIdempotencyError> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err(error);

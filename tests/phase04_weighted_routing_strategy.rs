@@ -35,8 +35,18 @@ fn weighted_routing_prefers_highest_weight_within_primary_tier() {
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
     let decision = strategy.choose_region(
         &[
-            entry("us-east-1", RegionHealthStatus::Healthy, now, Duration::from_secs(3)),
-            entry("eu-west-1", RegionHealthStatus::Healthy, now, Duration::from_secs(3)),
+            entry(
+                "us-east-1",
+                RegionHealthStatus::Healthy,
+                now,
+                Duration::from_secs(3),
+            ),
+            entry(
+                "eu-west-1",
+                RegionHealthStatus::Healthy,
+                now,
+                Duration::from_secs(3),
+            ),
         ],
         BrownoutMode::Disabled,
     );
@@ -45,7 +55,10 @@ fn weighted_routing_prefers_highest_weight_within_primary_tier() {
         decision.selected_region_id,
         Some(RegionId::new("us-east-1").expect("region id"))
     );
-    assert_eq!(decision.selected_tier, Some(FailoverTier::new(1).expect("tier")));
+    assert_eq!(
+        decision.selected_tier,
+        Some(FailoverTier::new(1).expect("tier"))
+    );
     assert_eq!(decision.effective_weight, Some(80));
     assert_eq!(decision.reason_code, RoutingReasonCode::WeightedPrimary);
 }
@@ -86,7 +99,10 @@ fn weighted_routing_supports_failover_tiers_when_primary_is_unavailable() {
         decision.selected_region_id,
         Some(RegionId::new("us-west-2").expect("region id"))
     );
-    assert_eq!(decision.selected_tier, Some(FailoverTier::new(2).expect("tier")));
+    assert_eq!(
+        decision.selected_tier,
+        Some(FailoverTier::new(2).expect("tier"))
+    );
     assert_eq!(
         decision.reason_code,
         RoutingReasonCode::FailoverTierEscalation

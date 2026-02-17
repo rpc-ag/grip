@@ -129,14 +129,12 @@ impl WorkspaceHierarchy {
         project_id: ProjectId,
         workspace_id: WorkspaceId,
     ) -> Result<ProjectNode, HierarchyError> {
-        let workspace =
-            self.workspaces
-                .get(&workspace_id)
-                .copied()
-                .ok_or(HierarchyError::UnknownWorkspace {
-                    project_id,
-                    workspace_id,
-                })?;
+        let workspace = self.workspaces.get(&workspace_id).copied().ok_or(
+            HierarchyError::UnknownWorkspace {
+                project_id,
+                workspace_id,
+            },
+        )?;
 
         if let Some(existing) = self.projects.get(&project_id).copied() {
             if existing.workspace_id != workspace_id {

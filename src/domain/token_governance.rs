@@ -131,11 +131,8 @@ pub struct TokenGovernanceStore {
 
 impl TokenGovernanceStore {
     pub fn new(policy: TokenExpiryPolicy) -> Result<Self, TokenGovernanceError> {
-        let policy = TokenExpiryPolicy::new(
-            policy.max_ttl,
-            policy.default_ttl,
-            policy.rotation_interval,
-        )?;
+        let policy =
+            TokenExpiryPolicy::new(policy.max_ttl, policy.default_ttl, policy.rotation_interval)?;
         Ok(Self {
             policy,
             next_token_value: 1,
@@ -297,7 +294,8 @@ fn validate_principal_id(principal_id: &str) -> Result<&str, TokenGovernanceErro
 }
 
 fn next_token_id(next_token_value: &mut u64) -> Result<TokenId, TokenGovernanceError> {
-    let token_id = TokenId::try_from(*next_token_value).map_err(|_| TokenGovernanceError::ClockOverflow)?;
+    let token_id =
+        TokenId::try_from(*next_token_value).map_err(|_| TokenGovernanceError::ClockOverflow)?;
     *next_token_value = next_token_value
         .checked_add(1)
         .ok_or(TokenGovernanceError::ClockOverflow)?;

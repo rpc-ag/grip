@@ -13,7 +13,10 @@ pub struct RetentionControls {
 }
 
 impl RetentionControls {
-    pub fn new(max_snapshot_count: usize, snapshot_ttl: Duration) -> Result<Self, ComplianceExportError> {
+    pub fn new(
+        max_snapshot_count: usize,
+        snapshot_ttl: Duration,
+    ) -> Result<Self, ComplianceExportError> {
         if max_snapshot_count == 0 || snapshot_ttl.is_zero() {
             return Err(ComplianceExportError::InvalidRetentionControls);
         }
@@ -85,7 +88,8 @@ impl ComplianceExportStore {
         retention: RetentionControls,
         signing_secret: impl AsRef<str>,
     ) -> Result<Self, ComplianceExportError> {
-        let retention = RetentionControls::new(retention.max_snapshot_count, retention.snapshot_ttl)?;
+        let retention =
+            RetentionControls::new(retention.max_snapshot_count, retention.snapshot_ttl)?;
         let signing_secret = signing_secret.as_ref().trim().to_string();
         if signing_secret.is_empty() {
             return Err(ComplianceExportError::InvalidSigningSecret);
@@ -151,7 +155,10 @@ impl ComplianceExportStore {
                 format!("{:?}", event.action),
                 event.actor_owner_id.clone(),
                 format!("endpoint:{}", event.endpoint_name),
-                format!("resource_owner={}; reason={}", event.resource_owner_id, event.reason),
+                format!(
+                    "resource_owner={}; reason={}",
+                    event.resource_owner_id, event.reason
+                ),
                 recorded_at_unix_ms,
             );
         }

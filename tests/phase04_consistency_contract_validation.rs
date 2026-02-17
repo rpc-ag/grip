@@ -95,7 +95,10 @@ fn non_replicated_data_class_requires_single_authority_replica() {
     let fail = validator.validate_non_replicated(
         ConsistencyScenario::Failover,
         &authority,
-        &[replica("us-east-1", 30, "digest-nr"), replica("us-west-2", 30, "digest-nr")],
+        &[
+            replica("us-east-1", 30, "digest-nr"),
+            replica("us-west-2", 30, "digest-nr"),
+        ],
     );
     assert!(!fail.passed);
     assert!(fail
@@ -120,7 +123,10 @@ fn validator_rejects_invalid_inputs_and_time_skew() {
     ));
 
     let validator = ConsistencyContractValidator::default();
-    let snapshots = vec![replica("us-east-1", 1, "digest"), replica("us-west-2", 1, "digest")];
+    let snapshots = vec![
+        replica("us-east-1", 1, "digest"),
+        replica("us-west-2", 1, "digest"),
+    ];
     let divergence_started_at = SystemTime::UNIX_EPOCH + Duration::from_secs(25_000_000);
     let skew = validator.validate_eventual(
         ConsistencyScenario::Partition,

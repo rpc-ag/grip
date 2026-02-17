@@ -163,7 +163,12 @@ impl WeightedRoutingStrategy {
 
             match &best {
                 None => {
-                    best = Some((entry.region_id.clone(), policy.tier, effective_weight, entry.status));
+                    best = Some((
+                        entry.region_id.clone(),
+                        policy.tier,
+                        effective_weight,
+                        entry.status,
+                    ));
                 }
                 Some((best_region_id, best_tier, best_weight, _)) => {
                     let should_replace = policy.tier < *best_tier
@@ -172,8 +177,12 @@ impl WeightedRoutingStrategy {
                             && effective_weight == *best_weight
                             && entry.region_id.as_str() < best_region_id.as_str());
                     if should_replace {
-                        best =
-                            Some((entry.region_id.clone(), policy.tier, effective_weight, entry.status));
+                        best = Some((
+                            entry.region_id.clone(),
+                            policy.tier,
+                            effective_weight,
+                            entry.status,
+                        ));
                     }
                 }
             }
@@ -190,9 +199,13 @@ impl WeightedRoutingStrategy {
 
         let reason_code = if tier.value() > 1 {
             RoutingReasonCode::FailoverTierEscalation
-        } else if matches!(mode, BrownoutMode::Enabled) && matches!(status, RegionHealthStatus::Healthy) {
+        } else if matches!(mode, BrownoutMode::Enabled)
+            && matches!(status, RegionHealthStatus::Healthy)
+        {
             RoutingReasonCode::BrownoutHealthyPreference
-        } else if matches!(mode, BrownoutMode::Enabled) && matches!(status, RegionHealthStatus::Degraded) {
+        } else if matches!(mode, BrownoutMode::Enabled)
+            && matches!(status, RegionHealthStatus::Degraded)
+        {
             RoutingReasonCode::BrownoutDegradedFallback
         } else {
             RoutingReasonCode::WeightedPrimary
@@ -206,7 +219,12 @@ impl WeightedRoutingStrategy {
         }
     }
 
-    fn effective_weight(&self, base_weight: u32, status: RegionHealthStatus, mode: BrownoutMode) -> u32 {
+    fn effective_weight(
+        &self,
+        base_weight: u32,
+        status: RegionHealthStatus,
+        mode: BrownoutMode,
+    ) -> u32 {
         if matches!(mode, BrownoutMode::Enabled) && matches!(status, RegionHealthStatus::Degraded) {
             return base_weight.saturating_mul(self.brownout.degraded_weight_percent as u32) / 100;
         }

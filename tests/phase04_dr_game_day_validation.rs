@@ -35,7 +35,10 @@ fn game_day_validator_enforces_cto_rto_rpo_targets_for_oss_and_enterprise() {
     validator.record_observation(enterprise_obs);
 
     let oss_result = validator
-        .validate_reference(DeploymentReference::OssReference, baseline + Duration::from_secs(1))
+        .validate_reference(
+            DeploymentReference::OssReference,
+            baseline + Duration::from_secs(1),
+        )
         .expect("oss validation");
     let enterprise_result = validator
         .validate_reference(

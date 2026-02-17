@@ -68,6 +68,7 @@ async fn tunnel_lifecycle_endpoints_contract_create_list_and_delete() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "contract-create-frontend-1")
                 .body(Body::from(
                     json!({
                         "name": "frontend",
@@ -123,6 +124,7 @@ async fn tunnel_lifecycle_endpoints_contract_create_list_and_delete() {
                 .method(Method::DELETE)
                 .uri(format!("/v1/tunnels/{tunnel_id}"))
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "contract-delete-frontend-1")
                 .body(Body::empty())
                 .expect("request should be valid"),
         )
@@ -169,6 +171,7 @@ async fn tunnel_lifecycle_error_contract_forbidden_and_not_found() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "contract-create-db-1")
                 .body(Body::from(
                     json!({
                         "name": "db",
@@ -193,6 +196,7 @@ async fn tunnel_lifecycle_error_contract_forbidden_and_not_found() {
                 .method(Method::DELETE)
                 .uri(format!("/v1/tunnels/{tunnel_id}"))
                 .header("authorization", "Bearer bob-token")
+                .header("idempotency-key", "contract-delete-db-owner-mismatch-1")
                 .body(Body::empty())
                 .expect("request should be valid"),
         )
@@ -208,6 +212,7 @@ async fn tunnel_lifecycle_error_contract_forbidden_and_not_found() {
                 .method(Method::DELETE)
                 .uri("/v1/tunnels/tnl_does_not_exist")
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "contract-delete-not-found-1")
                 .body(Body::empty())
                 .expect("request should be valid"),
         )

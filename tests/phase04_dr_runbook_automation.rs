@@ -25,7 +25,11 @@ fn phase04_dr_runbook_drill_covers_evacuation_cutover_and_rejoin() {
     );
 
     registry
-        .record_region_health(primary_region.clone(), RegionHealthStatus::Healthy, baseline)
+        .record_region_health(
+            primary_region.clone(),
+            RegionHealthStatus::Healthy,
+            baseline,
+        )
         .expect("primary health update");
     registry
         .record_region_health(
@@ -42,7 +46,10 @@ fn phase04_dr_runbook_drill_covers_evacuation_cutover_and_rejoin() {
         .routing_regions_for_node(&node, baseline + Duration::from_secs(2))
         .expect("baseline routing view");
     let baseline_decision = strategy.choose_region(&baseline_regions, BrownoutMode::Disabled);
-    assert_eq!(baseline_decision.selected_region_id, Some(primary_region.clone()));
+    assert_eq!(
+        baseline_decision.selected_region_id,
+        Some(primary_region.clone())
+    );
     assert_eq!(
         baseline_decision.reason_code,
         RoutingReasonCode::WeightedPrimary
@@ -83,7 +90,10 @@ fn phase04_dr_runbook_drill_covers_evacuation_cutover_and_rejoin() {
         Some(secondary_region.clone()),
         "cutover keeps traffic on designated active region"
     );
-    assert_eq!(cutover_decision.reason_code, RoutingReasonCode::WeightedPrimary);
+    assert_eq!(
+        cutover_decision.reason_code,
+        RoutingReasonCode::WeightedPrimary
+    );
 
     strategy.set_route_policy(
         secondary_region.clone(),
@@ -109,5 +119,8 @@ fn phase04_dr_runbook_drill_covers_evacuation_cutover_and_rejoin() {
         Some(primary_region),
         "primary should rejoin after health recovery"
     );
-    assert_eq!(rejoin_decision.reason_code, RoutingReasonCode::WeightedPrimary);
+    assert_eq!(
+        rejoin_decision.reason_code,
+        RoutingReasonCode::WeightedPrimary
+    );
 }

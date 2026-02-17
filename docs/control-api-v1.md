@@ -17,6 +17,12 @@ Endpoints require `Authorization: Bearer <token>`.
 
 Token matching uses a constant-time comparison against stored token hashes.
 
+Mutating endpoints also require `Idempotency-Key: <key>`.
+
+- Missing idempotency key returns `400` with `CONTROL_IDEMPOTENCY_KEY_MISSING`.
+- Invalid/blank idempotency key returns `400` with `CONTROL_IDEMPOTENCY_KEY_INVALID`.
+- Same idempotency key with different normalized payload returns `409` with `CONTROL_IDEMPOTENCY_PAYLOAD_CONFLICT`.
+
 ## Endpoints
 
 ### Validate token
@@ -28,6 +34,9 @@ Token matching uses a constant-time comparison against stored token hashes.
 ### Create tunnel
 
 - `POST /v1/tunnels`
+- Required headers:
+  - `Authorization: Bearer <token>`
+  - `Idempotency-Key: <key>`
 - Request body:
   - `name: string`
   - `protocol: "http" | "tcp"`
@@ -38,6 +47,7 @@ Token matching uses a constant-time comparison against stored token hashes.
   - empty `name` or invalid port returns `400` with `CONTROL_INVALID_REQUEST`
   - invalid endpoint name returns `400` with `CONTROL_ENDPOINT_NAME_INVALID`
   - endpoint name collision returns `409` with `CONTROL_ENDPOINT_NAME_CONFLICT`
+  - payload mismatch for same idempotency key returns `409` with `CONTROL_IDEMPOTENCY_PAYLOAD_CONFLICT`
 
 ### List tunnels
 
@@ -47,6 +57,9 @@ Token matching uses a constant-time comparison against stored token hashes.
 ### Delete tunnel
 
 - `DELETE /v1/tunnels/:tunnel_id`
+- Required headers:
+  - `Authorization: Bearer <token>`
+  - `Idempotency-Key: <key>`
 - Returns:
   - `204` when tunnel is deleted
   - `404` `CONTROL_TUNNEL_NOT_FOUND` when tunnel id does not exist

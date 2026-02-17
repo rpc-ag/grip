@@ -232,7 +232,10 @@ impl Default for ConsistencyContractValidator {
 }
 
 fn collect_replica_mismatches(snapshots: &[ReplicaSnapshot]) -> Vec<ConsistencyFailure> {
-    let Some(baseline) = snapshots.iter().find_map(|snapshot| snapshot.value.as_ref()) else {
+    let Some(baseline) = snapshots
+        .iter()
+        .find_map(|snapshot| snapshot.value.as_ref())
+    else {
         return snapshots
             .iter()
             .map(|snapshot| ConsistencyFailure::MissingReplicaValue {

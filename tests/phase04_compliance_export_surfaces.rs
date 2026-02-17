@@ -136,9 +136,11 @@ fn compliance_export_retention_controls_prune_stale_and_excess_snapshots() {
         "snapshot count must obey max_snapshot_count"
     );
     assert!(
-        snapshots
-            .iter()
-            .all(|snapshot| snapshot.created_at_unix_ms >= (start + Duration::from_secs(2)).duration_since(UNIX_EPOCH).expect("duration").as_millis()),
+        snapshots.iter().all(|snapshot| snapshot.created_at_unix_ms
+            >= (start + Duration::from_secs(2))
+                .duration_since(UNIX_EPOCH)
+                .expect("duration")
+                .as_millis()),
         "snapshots older than TTL should be pruned"
     );
 }

@@ -36,6 +36,7 @@ async fn create_list_and_delete_tunnel_for_owner() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "create-frontend-1")
                 .body(Body::from(
                     json!({
                         "name": "frontend",
@@ -87,6 +88,7 @@ async fn create_list_and_delete_tunnel_for_owner() {
                 .method(Method::DELETE)
                 .uri(format!("/v1/tunnels/{}", tunnel_id))
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "delete-frontend-1")
                 .body(Body::empty())
                 .expect("request should be valid"),
         )
@@ -107,6 +109,7 @@ async fn delete_rejects_owner_mismatch_with_stable_error_code() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "create-db-1")
                 .body(Body::from(
                     json!({
                         "name": "db",
@@ -132,6 +135,7 @@ async fn delete_rejects_owner_mismatch_with_stable_error_code() {
                 .method(Method::DELETE)
                 .uri(format!("/v1/tunnels/{}", tunnel_id))
                 .header("authorization", "Bearer bob-token")
+                .header("idempotency-key", "delete-db-owner-mismatch-1")
                 .body(Body::empty())
                 .expect("request should be valid"),
         )
@@ -214,6 +218,7 @@ async fn invalid_token_is_rejected_for_validate_and_create() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer unknown-token")
+                .header("idempotency-key", "create-unknown-token-1")
                 .body(Body::from(
                     json!({
                         "name": "api",
@@ -261,6 +266,7 @@ async fn revoked_token_is_rejected_for_validate_and_create() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-revoked-token")
+                .header("idempotency-key", "create-revoked-token-1")
                 .body(Body::from(
                     json!({
                         "name": "api",
@@ -308,6 +314,7 @@ async fn expired_token_is_rejected_for_validate_and_create() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-expired-token")
+                .header("idempotency-key", "create-expired-token-1")
                 .body(Body::from(
                     json!({
                         "name": "api",
@@ -336,6 +343,7 @@ async fn create_canonicalizes_endpoint_name_to_lowercase() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "create-canonicalize-1")
                 .body(Body::from(
                     json!({
                         "name": "My-App",
@@ -366,6 +374,7 @@ async fn create_conflict_returns_409_and_audits_ownership_mismatch() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "create-shared-app-alice-1")
                 .body(Body::from(
                     json!({
                         "name": "shared-app",
@@ -388,6 +397,7 @@ async fn create_conflict_returns_409_and_audits_ownership_mismatch() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer bob-token")
+                .header("idempotency-key", "create-shared-app-bob-1")
                 .body(Body::from(
                     json!({
                         "name": "SHARED-APP",
@@ -426,6 +436,7 @@ async fn create_rejects_invalid_endpoint_name() {
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "create-invalid-name-1")
                 .body(Body::from(
                     json!({
                         "name": "invalid name",
@@ -442,6 +453,194 @@ async fn create_rejects_invalid_endpoint_name() {
     assert_eq!(create.status(), StatusCode::BAD_REQUEST);
     let error = read_json(create).await;
     assert_eq!(error["error"]["code"], "CONTROL_ENDPOINT_NAME_INVALID");
+}
+
+#[tokio::test]
+async fn mutating_requests_require_idempotency_key() {
+    let (app, _state) = app();
+
+    let create_missing = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::from(
+                    json!({
+                        "name": "missing-idem-create",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(create_missing.status(), StatusCode::BAD_REQUEST);
+    let create_error = read_json(create_missing).await;
+    assert_eq!(
+        create_error["error"]["code"],
+        "CONTROL_IDEMPOTENCY_KEY_MISSING"
+    );
+
+    let delete_missing = app
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri("/v1/tunnels/tnl_does_not_exist")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(delete_missing.status(), StatusCode::BAD_REQUEST);
+    let delete_error = read_json(delete_missing).await;
+    assert_eq!(
+        delete_error["error"]["code"],
+        "CONTROL_IDEMPOTENCY_KEY_MISSING"
+    );
+}
+
+#[tokio::test]
+async fn create_replays_result_for_same_idempotency_key_and_payload() {
+    let (app, _state) = app();
+
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "idem-replay-create-1")
+                .body(Body::from(
+                    json!({
+                        "name": "idem-replay",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(first.status(), StatusCode::CREATED);
+    let first_json = read_json(first).await;
+    let first_tunnel_id = first_json["tunnel"]["id"]
+        .as_str()
+        .expect("created tunnel id should be present")
+        .to_string();
+
+    let replay = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "idem-replay-create-1")
+                .body(Body::from(
+                    json!({
+                        "name": "IDEM-REPLAY",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(replay.status(), StatusCode::CREATED);
+    let replay_json = read_json(replay).await;
+    let replay_tunnel_id = replay_json["tunnel"]["id"]
+        .as_str()
+        .expect("replayed tunnel id should be present")
+        .to_string();
+    assert_eq!(replay_tunnel_id, first_tunnel_id);
+
+    let list = app
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/tunnels")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(list.status(), StatusCode::OK);
+    let listed = read_json(list).await;
+    assert_eq!(
+        listed["tunnels"]
+            .as_array()
+            .expect("tunnels must be an array")
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn create_rejects_same_idempotency_key_with_different_payload() {
+    let (app, _state) = app();
+
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "idem-conflict-create-1")
+                .body(Body::from(
+                    json!({
+                        "name": "idem-conflict",
+                        "protocol": "http",
+                        "destination_port": 3000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(first.status(), StatusCode::CREATED);
+
+    let conflict = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "idem-conflict-create-1")
+                .body(Body::from(
+                    json!({
+                        "name": "idem-conflict",
+                        "protocol": "http",
+                        "destination_port": 4000
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(conflict.status(), StatusCode::CONFLICT);
+    let conflict_json = read_json(conflict).await;
+    assert_eq!(
+        conflict_json["error"]["code"],
+        "CONTROL_IDEMPOTENCY_PAYLOAD_CONFLICT"
+    );
 }
 
 async fn read_json(response: axum::response::Response) -> serde_json::Value {

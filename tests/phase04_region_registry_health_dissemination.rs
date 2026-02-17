@@ -143,6 +143,7 @@ fn registry_validates_thresholds_ids_and_time_skew() {
         .record_region_health(region, RegionHealthStatus::Healthy, observed_at)
         .expect("update should record");
 
-    let skew = registry.disseminate_to_node(node, SystemTime::UNIX_EPOCH + Duration::from_secs(800_000));
+    let skew =
+        registry.disseminate_to_node(node, SystemTime::UNIX_EPOCH + Duration::from_secs(800_000));
     assert!(matches!(skew, Err(RegionRegistryError::TimeSkew)));
 }

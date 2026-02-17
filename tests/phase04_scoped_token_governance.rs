@@ -114,9 +114,8 @@ fn revoke_and_expiry_paths_are_enforced_and_audited() {
     .expect("policy should be valid");
     let mut store = TokenGovernanceStore::new(policy).expect("store should initialize");
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(3_000_000);
-    let scope = TokenScope::Project(
-        ProjectId::try_from(900_u64).expect("project id should be valid"),
-    );
+    let scope =
+        TokenScope::Project(ProjectId::try_from(900_u64).expect("project id should be valid"));
 
     let issued = store
         .issue_scoped_token("carol", scope, now, Some(Duration::from_secs(2 * 60 * 60)))
@@ -144,7 +143,8 @@ fn revoke_and_expiry_paths_are_enforced_and_audited() {
         Err(TokenGovernanceError::TokenExpired { token_id }) if token_id == issued_expiring.token_id
     ));
 
-    let actions: Vec<TokenAuditAction> = store.audit_log().iter().map(|event| event.action).collect();
+    let actions: Vec<TokenAuditAction> =
+        store.audit_log().iter().map(|event| event.action).collect();
     assert!(actions.contains(&TokenAuditAction::Issue));
     assert!(actions.contains(&TokenAuditAction::Revoke));
 }

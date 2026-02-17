@@ -97,17 +97,9 @@ impl Default for GripConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MigrationAssistantConfig {
     pub allow_custom_domains: bool,
-}
-
-impl Default for MigrationAssistantConfig {
-    fn default() -> Self {
-        Self {
-            allow_custom_domains: false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

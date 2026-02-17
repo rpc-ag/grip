@@ -1,3 +1,7 @@
+use crate::domain::control_plane_idempotency::{
+    ControlPlaneIdempotencyError, ControlPlaneIdempotencyStore, ControlPlaneResponse,
+};
+use crate::domain::id::RequestId;
 use crate::endpoint_policy::{
     self, EndpointAuditAction, EndpointAuditEvent, EndpointPolicyError, ExistingEndpoint,
 };
@@ -10,10 +14,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 
 pub const API_VERSION: &str = "v1";
+const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
 
 #[derive(Clone)]
 pub struct ControlApiState {
@@ -44,9 +50,11 @@ impl ControlApiState {
         Self {
             store: Arc::new(Mutex::new(ControlStore {
                 next_tunnel_id: 1,
+                next_request_id: 1,
                 tokens: token_records,
                 tunnels: HashMap::new(),
                 audit_events: Vec::new(),
+                idempotency: ControlPlaneIdempotencyStore::default(),
             })),
         }
     }
@@ -129,9 +137,11 @@ impl From<SeedToken> for SeedTokenRecord {
 #[derive(Debug)]
 struct ControlStore {
     next_tunnel_id: u64,
+    next_request_id: u64,
     tokens: Vec<TokenRecord>,
     tunnels: HashMap<String, Tunnel>,
     audit_events: Vec<EndpointAuditEvent>,
+    idempotency: ControlPlaneIdempotencyStore,
 }
 
 #[derive(Debug)]
@@ -258,6 +268,28 @@ pub enum ControlApiError {
         help("Retry the request; if persistent, restart edge control-plane process.")
     )]
     StateUnavailable,
+    #[error("idempotency key is missing for mutating control-plane request")]
+    #[diagnostic(
+        code(grip::control_api::idempotency_key_missing),
+        help(
+            "Provide a non-empty `Idempotency-Key` header for POST/DELETE control-plane requests."
+        )
+    )]
+    IdempotencyKeyMissing,
+    #[error("idempotency key is invalid")]
+    #[diagnostic(
+        code(grip::control_api::idempotency_key_invalid),
+        help("Provide an ASCII-compatible non-empty `Idempotency-Key` header value.")
+    )]
+    IdempotencyKeyInvalid,
+    #[error("idempotency key payload conflict")]
+    #[diagnostic(
+        code(grip::control_api::idempotency_payload_conflict),
+        help(
+            "Reuse the same normalized payload for a given idempotency key or send a new idempotency key for changed intent."
+        )
+    )]
+    IdempotencyPayloadConflict,
 }
 
 impl ControlApiError {
@@ -273,6 +305,9 @@ impl ControlApiError {
             Self::TunnelNotFound => "CONTROL_TUNNEL_NOT_FOUND",
             Self::OwnerMismatch => "CONTROL_OWNER_MISMATCH",
             Self::StateUnavailable => "CONTROL_STATE_UNAVAILABLE",
+            Self::IdempotencyKeyMissing => "CONTROL_IDEMPOTENCY_KEY_MISSING",
+            Self::IdempotencyKeyInvalid => "CONTROL_IDEMPOTENCY_KEY_INVALID",
+            Self::IdempotencyPayloadConflict => "CONTROL_IDEMPOTENCY_PAYLOAD_CONFLICT",
         }
     }
 
@@ -292,6 +327,15 @@ impl ControlApiError {
             Self::StateUnavailable => {
                 "Retry the request; if persistent, restart edge control-plane process."
             }
+            Self::IdempotencyKeyMissing => {
+                "Provide a non-empty `Idempotency-Key` header for POST/DELETE requests."
+            }
+            Self::IdempotencyKeyInvalid => {
+                "Provide an ASCII-compatible non-empty `Idempotency-Key` value."
+            }
+            Self::IdempotencyPayloadConflict => {
+                "Use the same normalized payload for the same idempotency key, or generate a new key."
+            }
         }
     }
 
@@ -306,6 +350,8 @@ impl ControlApiError {
             Self::TunnelNotFound => StatusCode::NOT_FOUND,
             Self::OwnerMismatch => StatusCode::FORBIDDEN,
             Self::StateUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::IdempotencyKeyMissing | Self::IdempotencyKeyInvalid => StatusCode::BAD_REQUEST,
+            Self::IdempotencyPayloadConflict => StatusCode::CONFLICT,
         }
     }
 }
@@ -329,16 +375,29 @@ async fn create_tunnel(
     State(state): State<ControlApiState>,
     headers: HeaderMap,
     Json(payload): Json<CreateTunnelRequest>,
-) -> Result<(StatusCode, Json<CreateTunnelResponse>), ControlApiError> {
+) -> Result<Response, ControlApiError> {
     if payload.destination_port == 0 {
         return Err(ControlApiError::InvalidRequest("destination_port"));
     }
 
+    let idempotency_key = idempotency_key(&headers)?;
     let owner_id = authenticate_owner(&state, &headers)?;
+    let normalized_payload = normalize_create_tunnel_payload(&owner_id, &payload);
+    let now = SystemTime::now();
+
     let mut store = state
         .store
         .lock()
         .map_err(|_| ControlApiError::StateUnavailable)?;
+    let request_id = next_request_id(&mut store)?;
+
+    if let Some(replayed) = store
+        .idempotency
+        .replay_or_conflict(request_id, idempotency_key, &normalized_payload, now)
+        .map_err(map_idempotency_error)?
+    {
+        return render_idempotent_response(&replayed.response());
+    }
 
     let existing_endpoints = store.tunnels.values().map(|tunnel| ExistingEndpoint {
         canonical_name: &tunnel.name,
@@ -384,13 +443,26 @@ async fn create_tunnel(
 
     store.tunnels.insert(tunnel_id, tunnel.clone());
 
-    Ok((
-        StatusCode::CREATED,
-        Json(CreateTunnelResponse {
-            api_version: API_VERSION,
-            tunnel,
-        }),
-    ))
+    let response_payload = CreateTunnelResponse {
+        api_version: API_VERSION,
+        tunnel,
+    };
+    let response_body =
+        serde_json::to_string(&response_payload).map_err(|_| ControlApiError::StateUnavailable)?;
+    let response = ControlPlaneResponse::new(StatusCode::CREATED.as_u16(), response_body)
+        .map_err(map_idempotency_error)?;
+    store
+        .idempotency
+        .store_executed(
+            request_id,
+            idempotency_key,
+            &normalized_payload,
+            now,
+            response,
+        )
+        .map_err(map_idempotency_error)?;
+
+    Ok((StatusCode::CREATED, Json(response_payload)).into_response())
 }
 
 async fn list_tunnels(
@@ -420,12 +492,25 @@ async fn delete_tunnel(
     State(state): State<ControlApiState>,
     headers: HeaderMap,
     Path(tunnel_id): Path<String>,
-) -> Result<StatusCode, ControlApiError> {
+) -> Result<Response, ControlApiError> {
+    let idempotency_key = idempotency_key(&headers)?;
     let owner_id = authenticate_owner(&state, &headers)?;
+    let normalized_payload = normalize_delete_tunnel_payload(&owner_id, &tunnel_id);
+    let now = SystemTime::now();
+
     let mut store = state
         .store
         .lock()
         .map_err(|_| ControlApiError::StateUnavailable)?;
+    let request_id = next_request_id(&mut store)?;
+
+    if let Some(replayed) = store
+        .idempotency
+        .replay_or_conflict(request_id, idempotency_key, &normalized_payload, now)
+        .map_err(map_idempotency_error)?
+    {
+        return render_idempotent_response(&replayed.response());
+    }
 
     let existing_owner_and_name = store
         .tunnels
@@ -446,7 +531,19 @@ async fn delete_tunnel(
         }
         Some(_) => {
             store.tunnels.remove(&tunnel_id);
-            Ok(StatusCode::NO_CONTENT)
+            let response = ControlPlaneResponse::new(StatusCode::NO_CONTENT.as_u16(), "")
+                .map_err(map_idempotency_error)?;
+            store
+                .idempotency
+                .store_executed(
+                    request_id,
+                    idempotency_key,
+                    &normalized_payload,
+                    now,
+                    response,
+                )
+                .map_err(map_idempotency_error)?;
+            Ok(StatusCode::NO_CONTENT.into_response())
         }
         None => Err(ControlApiError::TunnelNotFound),
     }
@@ -510,6 +607,82 @@ fn bearer_token(headers: &HeaderMap) -> Result<&str, ControlApiError> {
     raw.strip_prefix("Bearer ")
         .filter(|token| !token.trim().is_empty())
         .ok_or(ControlApiError::TokenInvalid)
+}
+
+fn idempotency_key(headers: &HeaderMap) -> Result<&str, ControlApiError> {
+    let raw = headers
+        .get(IDEMPOTENCY_KEY_HEADER)
+        .ok_or(ControlApiError::IdempotencyKeyMissing)?
+        .to_str()
+        .map_err(|_| ControlApiError::IdempotencyKeyInvalid)?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(ControlApiError::IdempotencyKeyInvalid);
+    }
+    Ok(trimmed)
+}
+
+fn next_request_id(store: &mut ControlStore) -> Result<RequestId, ControlApiError> {
+    let raw = store.next_request_id;
+    store.next_request_id = store
+        .next_request_id
+        .checked_add(1)
+        .ok_or(ControlApiError::StateUnavailable)?;
+    RequestId::try_from(raw).map_err(|_| ControlApiError::StateUnavailable)
+}
+
+fn normalize_create_tunnel_payload(owner_id: &str, payload: &CreateTunnelRequest) -> String {
+    format!(
+        "route:/v1/tunnels;verb:create;owner:{owner_id};name:{};protocol:{};destination_port:{}",
+        payload.name.trim().to_ascii_lowercase(),
+        match payload.protocol {
+            TunnelProtocol::Http => "http",
+            TunnelProtocol::Tcp => "tcp",
+        },
+        payload.destination_port
+    )
+}
+
+fn normalize_delete_tunnel_payload(owner_id: &str, tunnel_id: &str) -> String {
+    format!(
+        "route:/v1/tunnels/:tunnel_id;verb:delete;owner:{owner_id};tunnel_id:{}",
+        tunnel_id.trim().to_ascii_lowercase()
+    )
+}
+
+fn render_idempotent_response(
+    response: &ControlPlaneResponse,
+) -> Result<Response, ControlApiError> {
+    let status = StatusCode::from_u16(response.status_code)
+        .map_err(|_| ControlApiError::StateUnavailable)?;
+
+    if response.body.is_empty() {
+        return Ok(status.into_response());
+    }
+
+    Ok((
+        status,
+        [(header::CONTENT_TYPE, "application/json")],
+        response.body.clone(),
+    )
+        .into_response())
+}
+
+fn map_idempotency_error(err: ControlPlaneIdempotencyError) -> ControlApiError {
+    match err {
+        ControlPlaneIdempotencyError::InvalidDedupWindow
+        | ControlPlaneIdempotencyError::InvalidStatusCode { .. }
+        | ControlPlaneIdempotencyError::ClockOverflow => ControlApiError::StateUnavailable,
+        ControlPlaneIdempotencyError::InvalidIdempotencyKey => {
+            ControlApiError::IdempotencyKeyInvalid
+        }
+        ControlPlaneIdempotencyError::InvalidNormalizedPayload => {
+            ControlApiError::InvalidRequest("idempotency_payload")
+        }
+        ControlPlaneIdempotencyError::PayloadMismatchConflict { .. } => {
+            ControlApiError::IdempotencyPayloadConflict
+        }
+    }
 }
 
 fn hash_token(token: &str) -> [u8; 32] {

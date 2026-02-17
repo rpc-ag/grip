@@ -125,8 +125,10 @@ pub struct RegionRegistry {
 
 impl RegionRegistry {
     pub fn new(thresholds: RegionRegistryThresholds) -> Result<Self, RegionRegistryError> {
-        let thresholds =
-            RegionRegistryThresholds::new(thresholds.propagation_p99_budget, thresholds.stale_health_cutoff)?;
+        let thresholds = RegionRegistryThresholds::new(
+            thresholds.propagation_p99_budget,
+            thresholds.stale_health_cutoff,
+        )?;
         Ok(Self {
             thresholds,
             next_sequence: 1,
@@ -222,7 +224,8 @@ impl RegionRegistry {
             });
         }
 
-        routing_regions.sort_by(|left, right| left.region_id.as_str().cmp(right.region_id.as_str()));
+        routing_regions
+            .sort_by(|left, right| left.region_id.as_str().cmp(right.region_id.as_str()));
         Ok(routing_regions)
     }
 
@@ -246,7 +249,6 @@ impl RegionRegistry {
         };
         p99 <= self.thresholds.propagation_p99_budget
     }
-
 }
 
 impl Default for RegionRegistry {
