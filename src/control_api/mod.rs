@@ -5,10 +5,11 @@ use crate::domain::id::RequestId;
 use crate::endpoint_policy::{
     self, EndpointAuditAction, EndpointAuditEvent, EndpointPolicyError, ExistingEndpoint,
 };
+use axum::extract::OriginalUri;
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router};
+use axum::{body::Bytes, Json, Router};
 use miette::Diagnostic;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -20,10 +21,12 @@ use thiserror::Error;
 
 pub const API_VERSION: &str = "v1";
 const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
+const DEFAULT_TUNNEL_FORWARD_HOST: &str = "127.0.0.1";
 
 #[derive(Clone)]
 pub struct ControlApiState {
     store: Arc<Mutex<ControlStore>>,
+    tunnel_forward_host: String,
 }
 
 impl ControlApiState {
@@ -31,10 +34,33 @@ impl ControlApiState {
     where
         I: IntoIterator<Item = SeedToken>,
     {
-        Self::with_seed_token_records(tokens.into_iter().map(SeedTokenRecord::from))
+        Self::with_seed_tokens_and_forward_host(tokens, DEFAULT_TUNNEL_FORWARD_HOST)
+    }
+
+    pub fn with_seed_tokens_and_forward_host<I>(
+        tokens: I,
+        tunnel_forward_host: impl Into<String>,
+    ) -> Self
+    where
+        I: IntoIterator<Item = SeedToken>,
+    {
+        Self::with_seed_token_records_and_forward_host(
+            tokens.into_iter().map(SeedTokenRecord::from),
+            tunnel_forward_host,
+        )
     }
 
     pub fn with_seed_token_records<I>(tokens: I) -> Self
+    where
+        I: IntoIterator<Item = SeedTokenRecord>,
+    {
+        Self::with_seed_token_records_and_forward_host(tokens, DEFAULT_TUNNEL_FORWARD_HOST)
+    }
+
+    pub fn with_seed_token_records_and_forward_host<I>(
+        tokens: I,
+        tunnel_forward_host: impl Into<String>,
+    ) -> Self
     where
         I: IntoIterator<Item = SeedTokenRecord>,
     {
@@ -56,6 +82,7 @@ impl ControlApiState {
                 audit_events: Vec::new(),
                 idempotency: ControlPlaneIdempotencyStore::default(),
             })),
+            tunnel_forward_host: tunnel_forward_host.into(),
         }
     }
 
@@ -70,6 +97,18 @@ impl ControlApiState {
 
 pub fn router(state: ControlApiState) -> Router {
     Router::new()
+        .route(
+            "/tunnel/:tunnel_id",
+            axum::routing::any(proxy_tunnel_root_request),
+        )
+        .route(
+            "/tunnel/:tunnel_id/",
+            axum::routing::any(proxy_tunnel_root_request),
+        )
+        .route(
+            "/tunnel/:tunnel_id/*proxied_path",
+            axum::routing::any(proxy_tunnel_path_request),
+        )
         .route("/v1/tokens/validate", axum::routing::get(validate_token))
         .route(
             "/v1/tunnels",
@@ -167,7 +206,7 @@ pub struct Tunnel {
     pub destination_port: u16,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateTunnelRequest {
     pub name: String,
     pub protocol: TunnelProtocol,
@@ -290,6 +329,18 @@ pub enum ControlApiError {
         )
     )]
     IdempotencyPayloadConflict,
+    #[error("tunnel protocol does not support HTTP proxy forwarding")]
+    #[diagnostic(
+        code(grip::control_api::tunnel_protocol_unsupported),
+        help("Use an HTTP tunnel for `/tunnel/<id>/...` forwarding paths.")
+    )]
+    TunnelProtocolUnsupported,
+    #[error("failed to proxy request through tunnel")]
+    #[diagnostic(
+        code(grip::control_api::tunnel_forward_failed),
+        help("Ensure the local destination service is reachable and retry.")
+    )]
+    TunnelForwardFailed,
 }
 
 impl ControlApiError {
@@ -308,6 +359,8 @@ impl ControlApiError {
             Self::IdempotencyKeyMissing => "CONTROL_IDEMPOTENCY_KEY_MISSING",
             Self::IdempotencyKeyInvalid => "CONTROL_IDEMPOTENCY_KEY_INVALID",
             Self::IdempotencyPayloadConflict => "CONTROL_IDEMPOTENCY_PAYLOAD_CONFLICT",
+            Self::TunnelProtocolUnsupported => "CONTROL_TUNNEL_PROTOCOL_UNSUPPORTED",
+            Self::TunnelForwardFailed => "CONTROL_TUNNEL_FORWARD_FAILED",
         }
     }
 
@@ -336,6 +389,12 @@ impl ControlApiError {
             Self::IdempotencyPayloadConflict => {
                 "Use the same normalized payload for the same idempotency key, or generate a new key."
             }
+            Self::TunnelProtocolUnsupported => {
+                "Use an HTTP tunnel for `/tunnel/<id>/...` forwarding paths."
+            }
+            Self::TunnelForwardFailed => {
+                "Ensure the local destination service is reachable and retry."
+            }
         }
     }
 
@@ -352,6 +411,8 @@ impl ControlApiError {
             Self::StateUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::IdempotencyKeyMissing | Self::IdempotencyKeyInvalid => StatusCode::BAD_REQUEST,
             Self::IdempotencyPayloadConflict => StatusCode::CONFLICT,
+            Self::TunnelProtocolUnsupported => StatusCode::BAD_REQUEST,
+            Self::TunnelForwardFailed => StatusCode::BAD_GATEWAY,
         }
     }
 }
@@ -559,6 +620,131 @@ async fn validate_token(
         valid: true,
         owner_id,
     }))
+}
+
+async fn proxy_tunnel_root_request(
+    State(state): State<ControlApiState>,
+    Path(tunnel_id): Path<String>,
+    OriginalUri(original_uri): OriginalUri,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ControlApiError> {
+    proxy_tunnel_request(
+        &state,
+        tunnel_id,
+        String::from("/"),
+        original_uri,
+        method,
+        headers,
+        body,
+    )
+    .await
+}
+
+async fn proxy_tunnel_path_request(
+    State(state): State<ControlApiState>,
+    Path((tunnel_id, proxied_path)): Path<(String, String)>,
+    OriginalUri(original_uri): OriginalUri,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ControlApiError> {
+    proxy_tunnel_request(
+        &state,
+        tunnel_id,
+        format!("/{}", proxied_path),
+        original_uri,
+        method,
+        headers,
+        body,
+    )
+    .await
+}
+
+async fn proxy_tunnel_request(
+    state: &ControlApiState,
+    tunnel_id: String,
+    proxied_path: String,
+    original_uri: axum::http::Uri,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ControlApiError> {
+    let tunnel = {
+        let store = state
+            .store
+            .lock()
+            .map_err(|_| ControlApiError::StateUnavailable)?;
+        store
+            .tunnels
+            .get(&tunnel_id)
+            .cloned()
+            .ok_or(ControlApiError::TunnelNotFound)?
+    };
+
+    if tunnel.protocol != TunnelProtocol::Http {
+        return Err(ControlApiError::TunnelProtocolUnsupported);
+    }
+
+    let path = if proxied_path.is_empty() {
+        "/".to_string()
+    } else if proxied_path.starts_with('/') {
+        proxied_path
+    } else {
+        format!("/{proxied_path}")
+    };
+    let query_suffix = original_uri
+        .query()
+        .map(|query| format!("?{query}"))
+        .unwrap_or_default();
+    let target_url = format!(
+        "http://{}:{}{}{}",
+        state.tunnel_forward_host, tunnel.destination_port, path, query_suffix
+    );
+
+    let client = reqwest::Client::new();
+    let mut upstream_request = client.request(method, &target_url).body(body);
+    for (name, value) in &headers {
+        if name == header::HOST || is_hop_by_hop_header(name.as_str()) {
+            continue;
+        }
+        upstream_request = upstream_request.header(name, value);
+    }
+
+    let upstream_response = upstream_request
+        .send()
+        .await
+        .map_err(|_| ControlApiError::TunnelForwardFailed)?;
+    let status = StatusCode::from_u16(upstream_response.status().as_u16())
+        .map_err(|_| ControlApiError::TunnelForwardFailed)?;
+
+    let mut response_builder = Response::builder().status(status);
+    for (name, value) in upstream_response.headers() {
+        if is_hop_by_hop_header(name.as_str()) {
+            continue;
+        }
+        response_builder = response_builder.header(name.as_str(), value.as_bytes());
+    }
+
+    let response_body = upstream_response
+        .bytes()
+        .await
+        .map_err(|_| ControlApiError::TunnelForwardFailed)?;
+    response_builder
+        .body(axum::body::Body::from(response_body))
+        .map_err(|_| ControlApiError::TunnelForwardFailed)
+}
+
+fn is_hop_by_hop_header(name: &str) -> bool {
+    name.eq_ignore_ascii_case("connection")
+        || name.eq_ignore_ascii_case("keep-alive")
+        || name.eq_ignore_ascii_case("proxy-authenticate")
+        || name.eq_ignore_ascii_case("proxy-authorization")
+        || name.eq_ignore_ascii_case("te")
+        || name.eq_ignore_ascii_case("trailer")
+        || name.eq_ignore_ascii_case("transfer-encoding")
+        || name.eq_ignore_ascii_case("upgrade")
 }
 
 fn authenticate_owner(
