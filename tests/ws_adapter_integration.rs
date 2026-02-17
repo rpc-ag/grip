@@ -3,6 +3,7 @@ use grip::transport::adapter::{
     TransportTarget,
 };
 use grip::transport::buffer_pool::TransportBufferPoolConfig;
+use grip::transport::profile::TransportProfile;
 use grip::transport::ws::{
     WsConnectionState, WsFlowControlConfig, WsTransportAdapter, WsTransportConfig,
 };
@@ -124,6 +125,31 @@ fn ws_rejects_invalid_flow_control_config() {
         err,
         TransportAdapterError::InvalidConfig {
             reason: "max_streams must be >= 1"
+        }
+    );
+}
+
+#[test]
+fn ws_transport_profile_applies_flow_control_settings() {
+    let dev = WsTransportAdapter::with_transport_profile(TransportProfile::Dev)
+        .expect("dev transport profile should build adapter");
+    assert_eq!(
+        dev.config().flow_control,
+        WsFlowControlConfig {
+            max_streams: 16,
+            send_window_bytes: 128 * 1024,
+            recv_window_bytes: 128 * 1024,
+        }
+    );
+
+    let high = WsTransportAdapter::with_transport_profile(TransportProfile::HighThroughput)
+        .expect("high-throughput transport profile should build adapter");
+    assert_eq!(
+        high.config().flow_control,
+        WsFlowControlConfig {
+            max_streams: 128,
+            send_window_bytes: 1024 * 1024,
+            recv_window_bytes: 1024 * 1024,
         }
     );
 }

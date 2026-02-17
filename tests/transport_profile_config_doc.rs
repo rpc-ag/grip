@@ -15,5 +15,11 @@ fn transport_profile_config_doc_covers_precedence_and_profile_matrix() {
     assert!(doc.contains("1024"));
     assert!(doc.contains("8192"));
     assert!(doc.contains("32768"));
+    assert!(doc.contains("Max streams"));
+    assert!(doc.contains("16"));
+    assert!(doc.contains("32"));
+    assert!(doc.contains("128"));
+    assert!(doc.contains("quic_transport_profile_applies_flow_control_settings"));
+    assert!(doc.contains("ws_transport_profile_applies_flow_control_settings"));
     assert!(doc.contains("config_smoke_loads_high_throughput_transport_profile"));
 }

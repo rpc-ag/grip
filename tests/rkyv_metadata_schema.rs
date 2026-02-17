@@ -45,3 +45,15 @@ fn metadata_header_rejects_invalid_payload() {
     let err = decode_data_plane_header(&[0x11, 0x22, 0x33]).expect_err("garbage payload must fail");
     assert_eq!(err, DataPlaneHeaderError::InvalidArchive);
 }
+
+#[test]
+fn metadata_header_rejects_payload_length_overflow() {
+    let err = DataPlaneHeader::new(3, u32::MAX as usize + 1)
+        .expect_err("payload length larger than u32 must be rejected");
+    assert_eq!(
+        err,
+        DataPlaneHeaderError::PayloadLengthOverflow {
+            payload_len: u32::MAX as usize + 1,
+        }
+    );
+}

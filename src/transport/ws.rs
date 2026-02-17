@@ -1,7 +1,7 @@
 use crate::metrics::runtime_metrics;
 use crate::transport::adapter::{
-    CloseReason, TransportAdapter, TransportAdapterError, TransportAdapterKind, TransportEvent,
-    TransportFrame, TransportResultFuture, TransportTarget,
+    connect_timeout_error_for_authority, CloseReason, TransportAdapter, TransportAdapterError,
+    TransportAdapterKind, TransportEvent, TransportFrame, TransportResultFuture, TransportTarget,
 };
 use crate::transport::buffer_pool::{
     QueuedTransportFrame, TransportBufferPool, TransportBufferPoolConfig,
@@ -63,7 +63,14 @@ impl WsTransportAdapter {
         profile: TransportProfile,
     ) -> Result<Self, TransportAdapterError> {
         let settings = TransportProfileSettings::for_profile(profile);
-        Self::with_pool_config(WsTransportConfig::default(), settings.buffer_pool)
+        let config = WsTransportConfig {
+            flow_control: WsFlowControlConfig {
+                max_streams: settings.flow_control.max_streams,
+                send_window_bytes: settings.flow_control.send_window_bytes,
+                recv_window_bytes: settings.flow_control.recv_window_bytes,
+            },
+        };
+        Self::with_pool_config(config, settings.buffer_pool)
     }
 
     pub fn with_pool_config(
@@ -147,6 +154,11 @@ impl TransportAdapter for WsTransportAdapter {
                 return Err(TransportAdapterError::AlreadyConnected(current.clone()));
             }
             self.state = WsConnectionState::Handshaking;
+            if let Some(timeout_error) = connect_timeout_error_for_authority(&target.authority) {
+                self.state = WsConnectionState::Idle;
+                runtime_metrics().inc_transport_ws_drop_total();
+                return Err(timeout_error);
+            }
             self.closed = false;
             self.connected_authority = Some(target.authority.clone());
             self.state = WsConnectionState::Connected;
@@ -173,14 +185,17 @@ impl TransportAdapter for WsTransportAdapter {
             .entered();
 
             if self.closed {
+                runtime_metrics().inc_transport_ws_drop_total();
                 return Err(TransportAdapterError::Closed);
             }
             if self.connected_authority.is_none() {
+                runtime_metrics().inc_transport_ws_drop_total();
                 return Err(TransportAdapterError::NotConnected);
             }
             if !self.open_streams.contains(&frame.stream_id)
                 && self.open_streams.len() >= self.config.flow_control.max_streams as usize
             {
+                runtime_metrics().inc_transport_ws_drop_total();
                 return Err(TransportAdapterError::FlowControlExceeded {
                     max_streams: self.config.flow_control.max_streams,
                 });

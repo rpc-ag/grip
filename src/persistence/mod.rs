@@ -1,4 +1,8 @@
-use crate::metrics::runtime_metrics;
+use crate::metrics::latency_attribution::LatencyAttributionSample;
+use crate::metrics::{
+    record_latency_attribution_sample, record_persistence_commit_latency,
+    record_persistence_replay_start_to_first_byte_latency, runtime_metrics,
+};
 use crate::overload::{mapping_for_boundary, OverloadBoundary, OverloadResponseMapping};
 use crate::runtime::task::spawn_task;
 use std::collections::VecDeque;
@@ -274,6 +278,7 @@ impl PersistenceWriteActor {
     async fn run(mut self) {
         let mut pending_commands = VecDeque::new();
         let mut should_stop = false;
+        runtime_metrics().set_persistence_queue_depth(self.command_rx.len() as u64);
 
         while !should_stop {
             let command = if let Some(command) = pending_commands.pop_front() {
@@ -285,6 +290,7 @@ impl PersistenceWriteActor {
             let Some(command) = command else {
                 break;
             };
+            runtime_metrics().set_persistence_queue_depth(self.command_rx.len() as u64);
 
             match command {
                 WriteCommand::Commit { request, response } => {
@@ -301,10 +307,9 @@ impl PersistenceWriteActor {
                         let next_command = if let Some(command) = pending_commands.pop_front() {
                             Some(command)
                         } else {
-                            match timeout(remaining, self.command_rx.recv()).await {
-                                Ok(command) => command,
-                                Err(_) => None,
-                            }
+                            timeout(remaining, self.command_rx.recv())
+                                .await
+                                .unwrap_or_default()
                         };
 
                         let Some(next_command) = next_command else {
@@ -340,6 +345,8 @@ impl PersistenceWriteActor {
                 }
             }
         }
+
+        runtime_metrics().set_persistence_queue_depth(0);
     }
 
     fn apply_commit_batch(
@@ -446,6 +453,22 @@ impl PersistenceWriteActor {
                     cancelled,
                     timed_out,
                 });
+                if let Some(first_byte_latency) = start_to_first_byte {
+                    let _ =
+                        record_persistence_replay_start_to_first_byte_latency(first_byte_latency);
+                }
+
+                let total_ms = duration_to_millis_u64(stream_start.elapsed());
+                let queue_ms = start_to_first_byte
+                    .map(duration_to_millis_u64)
+                    .unwrap_or(0)
+                    .min(total_ms);
+                let process_ms = total_ms.saturating_sub(queue_ms);
+                if let Ok(sample) =
+                    LatencyAttributionSample::new(queue_ms, process_ms, 0, 0, 0, total_ms)
+                {
+                    let _ = record_latency_attribution_sample(sample);
+                }
             }
             .instrument(replay_span),
         );
@@ -485,12 +508,14 @@ impl PersistenceWriteHandle {
         let actor = PersistenceWriteActor::new(policy, command_rx, snapshot.records);
         let worker = spawn_task("persistence_write_actor", actor.run());
 
-        Ok(Self {
+        let handle = Self {
             queue_capacity,
             policy,
             command_tx,
             worker,
-        })
+        };
+        handle.update_queue_depth_gauge();
+        Ok(handle)
     }
 
     pub fn queue_capacity(&self) -> usize {
@@ -515,6 +540,7 @@ impl PersistenceWriteHandle {
             .map_err(|source| match source {
                 mpsc::error::TrySendError::Full(_) => {
                     runtime_metrics().inc_persistence_queue_overflow_total();
+                    runtime_metrics().set_persistence_queue_depth(self.queue_capacity as u64);
                     PersistenceError::QueueOverflow {
                         capacity: self.queue_capacity,
                     }
@@ -522,12 +548,18 @@ impl PersistenceWriteHandle {
                 mpsc::error::TrySendError::Closed(_) => PersistenceError::ActorStopped,
             })?;
 
+        self.update_queue_depth_gauge();
         Ok(response_rx)
     }
 
     pub async fn commit(&self, request: CommitRequest) -> Result<CommitReceipt, PersistenceError> {
+        let start = Instant::now();
         let pending = self.try_enqueue_commit(request)?;
-        pending.await.map_err(|_| PersistenceError::ActorStopped)?
+        let receipt = pending
+            .await
+            .map_err(|_| PersistenceError::ActorStopped)??;
+        let _ = record_persistence_commit_latency(start.elapsed());
+        Ok(receipt)
     }
 
     pub async fn committed_records(&self) -> Result<Vec<PersistedRecord>, PersistenceError> {
@@ -538,6 +570,7 @@ impl PersistenceWriteHandle {
             })
             .await
             .map_err(|_| PersistenceError::ActorStopped)?;
+        self.update_queue_depth_gauge();
         response_rx
             .await
             .map_err(|_| PersistenceError::ActorStopped)
@@ -578,6 +611,7 @@ impl PersistenceWriteHandle {
             })
             .await
             .map_err(|_| PersistenceError::ActorStopped)?;
+        self.update_queue_depth_gauge();
 
         Ok(ReplayStream::new(chunk_rx, metrics_rx, request))
     }
@@ -590,6 +624,7 @@ impl PersistenceWriteHandle {
             })
             .await
             .map_err(|_| PersistenceError::ActorStopped)?;
+        self.update_queue_depth_gauge();
         response_rx
             .await
             .map_err(|_| PersistenceError::ActorStopped)?;
@@ -604,6 +639,13 @@ impl PersistenceWriteHandle {
         self.worker.abort();
         let _ = self.worker.await;
     }
+
+    fn update_queue_depth_gauge(&self) {
+        let depth = self
+            .queue_capacity
+            .saturating_sub(self.command_tx.capacity()) as u64;
+        runtime_metrics().set_persistence_queue_depth(depth);
+    }
 }
 
 fn current_parent_id() -> String {
@@ -611,4 +653,8 @@ fn current_parent_id() -> String {
         .id()
         .map(|id| format!("{id:?}"))
         .unwrap_or_else(|| "root".to_string())
+}
+
+fn duration_to_millis_u64(value: Duration) -> u64 {
+    value.as_millis().min(u128::from(u64::MAX)) as u64
 }

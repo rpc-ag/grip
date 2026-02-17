@@ -68,30 +68,62 @@ struct TransportProfileConfigFile {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransportFlowControlProfile {
+    pub max_streams: u32,
+    pub send_window_bytes: usize,
+    pub recv_window_bytes: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TransportProfileSettings {
     pub buffer_pool: TransportBufferPoolConfig,
+    pub flow_control: TransportFlowControlProfile,
 }
 
 impl TransportProfileSettings {
     pub fn for_profile(profile: TransportProfile) -> Self {
-        let buffer_pool = match profile {
-            TransportProfile::Dev => TransportBufferPoolConfig {
-                enabled: true,
-                page_size: 4 * 1024,
-                page_count: 1_024,
-            },
-            TransportProfile::Default => TransportBufferPoolConfig {
-                enabled: true,
-                page_size: 4 * 1024,
-                page_count: 8_192,
-            },
-            TransportProfile::HighThroughput => TransportBufferPoolConfig {
-                enabled: true,
-                page_size: 8 * 1024,
-                page_count: 32_768,
-            },
+        let (buffer_pool, flow_control) = match profile {
+            TransportProfile::Dev => (
+                TransportBufferPoolConfig {
+                    enabled: true,
+                    page_size: 4 * 1024,
+                    page_count: 1_024,
+                },
+                TransportFlowControlProfile {
+                    max_streams: 16,
+                    send_window_bytes: 128 * 1024,
+                    recv_window_bytes: 128 * 1024,
+                },
+            ),
+            TransportProfile::Default => (
+                TransportBufferPoolConfig {
+                    enabled: true,
+                    page_size: 4 * 1024,
+                    page_count: 8_192,
+                },
+                TransportFlowControlProfile {
+                    max_streams: 32,
+                    send_window_bytes: 256 * 1024,
+                    recv_window_bytes: 256 * 1024,
+                },
+            ),
+            TransportProfile::HighThroughput => (
+                TransportBufferPoolConfig {
+                    enabled: true,
+                    page_size: 8 * 1024,
+                    page_count: 32_768,
+                },
+                TransportFlowControlProfile {
+                    max_streams: 128,
+                    send_window_bytes: 1024 * 1024,
+                    recv_window_bytes: 1024 * 1024,
+                },
+            ),
         };
-        Self { buffer_pool }
+        Self {
+            buffer_pool,
+            flow_control,
+        }
     }
 }
 
@@ -217,14 +249,23 @@ mod tests {
         let dev = TransportProfileSettings::for_profile(TransportProfile::Dev);
         assert_eq!(dev.buffer_pool.page_size, 4 * 1024);
         assert_eq!(dev.buffer_pool.page_count, 1_024);
+        assert_eq!(dev.flow_control.max_streams, 16);
+        assert_eq!(dev.flow_control.send_window_bytes, 128 * 1024);
+        assert_eq!(dev.flow_control.recv_window_bytes, 128 * 1024);
 
         let default = TransportProfileSettings::for_profile(TransportProfile::Default);
         assert_eq!(default.buffer_pool.page_size, 4 * 1024);
         assert_eq!(default.buffer_pool.page_count, 8_192);
+        assert_eq!(default.flow_control.max_streams, 32);
+        assert_eq!(default.flow_control.send_window_bytes, 256 * 1024);
+        assert_eq!(default.flow_control.recv_window_bytes, 256 * 1024);
 
         let high = TransportProfileSettings::for_profile(TransportProfile::HighThroughput);
         assert_eq!(high.buffer_pool.page_size, 8 * 1024);
         assert_eq!(high.buffer_pool.page_count, 32_768);
+        assert_eq!(high.flow_control.max_streams, 128);
+        assert_eq!(high.flow_control.send_window_bytes, 1024 * 1024);
+        assert_eq!(high.flow_control.recv_window_bytes, 1024 * 1024);
     }
 
     #[test]

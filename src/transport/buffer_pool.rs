@@ -38,7 +38,7 @@ impl TransportBufferPoolConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TransportBufferPoolMetrics {
     pub fresh_allocations_total: u64,
     pub frame_fresh_allocation_samples: Vec<u32>,
@@ -81,17 +81,6 @@ impl TransportBufferPoolMetrics {
         self.frame_fresh_allocation_samples[self.next_sample_overwrite_index] = fresh_allocations;
         self.next_sample_overwrite_index =
             (self.next_sample_overwrite_index + 1) % self.frame_fresh_allocation_samples.len();
-    }
-}
-
-impl Default for TransportBufferPoolMetrics {
-    fn default() -> Self {
-        Self {
-            fresh_allocations_total: 0,
-            frame_fresh_allocation_samples: Vec::new(),
-            frame_count_total: 0,
-            next_sample_overwrite_index: 0,
-        }
     }
 }
 
@@ -226,4 +215,70 @@ fn percentile(samples: &[u32], percentile: usize) -> f64 {
     let clamped_percentile = percentile.min(100);
     let rank = ((clamped_percentile as f64 / 100.0) * (sorted.len() - 1) as f64).round() as usize;
     sorted[rank] as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{QueuedTransportFrame, TransportBufferPool, TransportBufferPoolConfig};
+    use crate::transport::adapter::TransportFrame;
+
+    #[test]
+    fn transport_buffer_pool_normalizes_zero_sized_config_values() {
+        let mut pool = TransportBufferPool::new(TransportBufferPoolConfig {
+            enabled: true,
+            page_size: 0,
+            page_count: 0,
+        });
+
+        let queued = pool.queue_frame(TransportFrame::new(7, vec![0xAB]));
+        match queued {
+            QueuedTransportFrame::Leased { stream_id, .. } => assert_eq!(stream_id, 7),
+            QueuedTransportFrame::Owned(_) => {
+                panic!("normalized pool should lease frame when payload fits one-byte page");
+            }
+        }
+    }
+
+    #[test]
+    fn transport_buffer_pool_reuses_single_page_after_first_allocation() {
+        let mut pool = TransportBufferPool::new(TransportBufferPoolConfig {
+            enabled: true,
+            page_size: 32,
+            page_count: 1,
+        });
+
+        let first = pool.queue_frame(TransportFrame::new(1, b"first".to_vec()));
+        let first_materialized = pool.materialize_frame(first);
+        assert_eq!(first_materialized.payload, b"first".to_vec());
+
+        let second = pool.queue_frame(TransportFrame::new(1, b"second".to_vec()));
+        let second_materialized = pool.materialize_frame(second);
+        assert_eq!(second_materialized.payload, b"second".to_vec());
+
+        let metrics = pool.metrics();
+        assert_eq!(metrics.frame_count(), 2);
+        assert_eq!(metrics.fresh_allocations_total, 1);
+        assert_eq!(metrics.frame_fresh_allocation_samples, vec![1, 0]);
+        assert_eq!(metrics.pool_hit_ratio(), 0.5);
+    }
+
+    #[test]
+    fn transport_buffer_pool_bypasses_lease_for_oversized_payloads() {
+        let mut pool = TransportBufferPool::new(TransportBufferPoolConfig {
+            enabled: true,
+            page_size: 4,
+            page_count: 8,
+        });
+
+        let queued = pool.queue_frame(TransportFrame::new(9, vec![0xCD; 8]));
+        match queued {
+            QueuedTransportFrame::Owned(frame) => {
+                assert_eq!(frame.stream_id, 9);
+                assert_eq!(frame.payload.len(), 8);
+            }
+            QueuedTransportFrame::Leased { .. } => {
+                panic!("oversized payload must bypass page leasing");
+            }
+        }
+    }
 }

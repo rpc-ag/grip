@@ -1,3 +1,4 @@
+use crate::metrics::runtime_metrics;
 use std::time::Duration;
 
 pub const BASE_RETRY_DELAY: Duration = Duration::from_millis(250);
@@ -125,6 +126,7 @@ impl<J: JitterGenerator> ReconnectTracker<J> {
         let reason = reason.into();
 
         if self.consecutive_failures >= self.policy.max_attempts {
+            runtime_metrics().inc_reconnect_needs_attention_total();
             return ReconnectState::NeedsAttention(NeedsAttentionStatus {
                 failure_count: self.policy.max_attempts,
                 last_failure_reason: reason,
@@ -133,12 +135,14 @@ impl<J: JitterGenerator> ReconnectTracker<J> {
 
         self.consecutive_failures += 1;
         if self.consecutive_failures >= self.policy.max_attempts {
+            runtime_metrics().inc_reconnect_needs_attention_total();
             return ReconnectState::NeedsAttention(NeedsAttentionStatus {
                 failure_count: self.policy.max_attempts,
                 last_failure_reason: reason,
             });
         }
 
+        runtime_metrics().inc_reconnect_retry_total();
         let next_delay = backoff_delay_with_policy(
             self.consecutive_failures,
             self.jitter.next_factor(),
@@ -162,12 +166,12 @@ pub fn backoff_delay_with_policy(
     policy: &ReconnectPolicy,
 ) -> Duration {
     let capped_attempt = attempt.saturating_sub(1).min(31);
-    let scaled = (policy.base_retry_delay.as_millis() as u128) << capped_attempt;
-    let base = scaled.min(policy.max_retry_delay.as_millis() as u128) as f64;
+    let scaled = policy.base_retry_delay.as_millis() << capped_attempt;
+    let base = scaled.min(policy.max_retry_delay.as_millis()) as f64;
 
     let factor = jitter_factor.clamp(0.5, 1.5);
     let jittered = (base * factor).round() as u128;
-    let capped = jittered.min(policy.max_retry_delay.as_millis() as u128);
+    let capped = jittered.min(policy.max_retry_delay.as_millis());
     Duration::from_millis(capped as u64)
 }
 

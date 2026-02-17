@@ -38,9 +38,11 @@ This document defines the archived metadata/header contract for data-plane trans
 - `metadata_header_compatibility_rejects_unsupported_versions`
 - `metadata_header_rejects_invalid_payload`
 - `metadata_header_malformed_corpus_rejects_deterministically_without_panic`
+- `data_plane_version_migration_matrix_accepts_only_current_schema`
+- `unsupported_schema_rejection_is_deterministic_across_retries`
 
 Suggested command:
 
 ```bash
-cargo test --test rkyv_metadata_schema --test rkyv_validation_fuzz -- --test-threads=1
+cargo test --test rkyv_metadata_schema --test rkyv_validation_fuzz --test phase02_data_plane_version_migration -- --test-threads=1
 ```

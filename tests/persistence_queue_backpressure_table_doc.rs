@@ -27,9 +27,13 @@ fn persistence_queue_backpressure_doc_includes_capacity_and_policy_matrix() {
 
 #[test]
 fn operator_runbook_links_phase02_persistence_queue_backpressure_doc() {
-    let runbook = fs::read_to_string("docs/operator-runbook.md")
-        .expect("operator runbook should exist");
+    let runbook =
+        fs::read_to_string("docs/operator-runbook.md").expect("operator runbook should exist");
 
     assert!(runbook.contains("## Phase 02 Persistence Runbook Link"));
     assert!(runbook.contains("docs/persistence-queue-backpressure-table.md"));
+    assert!(runbook.contains("docs/phase02-commit-policy-benchmark.md"));
+    assert!(runbook.contains("docs/replay-cap-operations.md"));
+    assert!(runbook.contains("docs/transport-parity-contract.md"));
+    assert!(runbook.contains("docs/transport-golden-trace-conformance.md"));
 }

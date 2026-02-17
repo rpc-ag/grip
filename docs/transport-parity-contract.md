@@ -59,3 +59,5 @@ Both implementations must be behaviorally identical through the shared `Transpor
 - `tests/transport_adapter_conformance_compile.rs`
   - `conformance_harness_produces_parity_trace_for_quic_and_ws`
   - `adapters_expose_consistent_error_for_recv_without_events`
+- `docs/transport-golden-trace-conformance.md`
+  - golden-trace normalization method and accepted diff policy for canonical traces

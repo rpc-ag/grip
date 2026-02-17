@@ -12,5 +12,9 @@ fn transport_persistence_metrics_exporter_doc_covers_endpoint_and_staging_visibi
     assert!(doc.contains("curl -s http://<staging-edge-host>:8787/metrics"));
     assert!(doc.contains("grip_transport_quic_connect_total"));
     assert!(doc.contains("grip_persistence_commit_total"));
+    assert!(doc.contains("grip_persistence_commit_latency_ms_count"));
+    assert!(doc.contains("grip_persistence_commit_latency_p99_ms"));
+    assert!(doc.contains("grip_persistence_replay_start_to_first_byte_latency_ms_count"));
+    assert!(doc.contains("grip_persistence_replay_start_to_first_byte_latency_p99_ms"));
     assert!(doc.contains("metrics_endpoint_exposes_transport_and_persistence_counters"));
 }

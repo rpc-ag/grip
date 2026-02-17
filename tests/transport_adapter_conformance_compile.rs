@@ -2,10 +2,10 @@ use grip::transport::adapter::{
     CloseReason, TransportAdapter, TransportAdapterError, TransportAdapterKind, TransportEvent,
     TransportFrame,
 };
+use grip::transport::build_transport_adapter;
 use grip::transport::conformance::run_canonical_trace;
 use grip::transport::quic::QuicTransportAdapter;
 use grip::transport::ws::WsTransportAdapter;
-use grip::transport::build_transport_adapter;
 
 fn assert_adapter_contract_impl<A: TransportAdapter>() {}
 

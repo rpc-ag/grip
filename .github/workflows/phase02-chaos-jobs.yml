@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      chaos_seed:
+        description: "Deterministic chaos seed (uint64)"
+        required: false
+        default: "20260216"
 
 permissions:
   contents: read
@@ -29,14 +34,16 @@ jobs:
         run: |
           set +e
           mkdir -p ci-artifacts/phase02-chaos
+          CHAOS_SEED="${{ github.event.inputs.chaos_seed || '20260216' }}"
+          echo "${CHAOS_SEED}" > ci-artifacts/phase02-chaos/ci-chaos-seed.txt
 
-          cargo test --test packet_loss_chaos -- --nocapture 2>&1 | tee ci-artifacts/phase02-chaos/ci-packet_loss_chaos.log
-          PACKET_LOSS_EXIT=${PIPESTATUS[0]}
+          ARTIFACT_DIR=ci-artifacts/phase02-chaos \
+            PHASE02_CHAOS_SEED="${CHAOS_SEED}" \
+            scripts/phase02-chaos-profile-check.sh \
+            2>&1 | tee ci-artifacts/phase02-chaos/ci-phase02-chaos-profile.log
+          CHAOS_EXIT=${PIPESTATUS[0]}
 
-          cargo test --test reconnect_storm_multi_client -- --nocapture 2>&1 | tee ci-artifacts/phase02-chaos/ci-reconnect_storm_multi_client.log
-          RECONNECT_EXIT=${PIPESTATUS[0]}
-
-          if [ "$PACKET_LOSS_EXIT" -ne 0 ] || [ "$RECONNECT_EXIT" -ne 0 ]; then
+          if [ "${CHAOS_EXIT}" -ne 0 ]; then
             exit 1
           fi
 
@@ -65,14 +72,16 @@ jobs:
         run: |
           set +e
           mkdir -p ci-artifacts/phase02-chaos
+          CHAOS_SEED="${{ github.event.inputs.chaos_seed || '20260216' }}"
+          echo "${CHAOS_SEED}" > ci-artifacts/phase02-chaos/nightly-chaos-seed.txt
 
-          cargo test --test packet_loss_chaos -- --nocapture 2>&1 | tee ci-artifacts/phase02-chaos/nightly-packet_loss_chaos.log
-          PACKET_LOSS_EXIT=${PIPESTATUS[0]}
+          ARTIFACT_DIR=ci-artifacts/phase02-chaos \
+            PHASE02_CHAOS_SEED="${CHAOS_SEED}" \
+            scripts/phase02-chaos-profile-check.sh \
+            2>&1 | tee ci-artifacts/phase02-chaos/nightly-phase02-chaos-profile.log
+          CHAOS_EXIT=${PIPESTATUS[0]}
 
-          cargo test --test reconnect_storm_multi_client -- --nocapture 2>&1 | tee ci-artifacts/phase02-chaos/nightly-reconnect_storm_multi_client.log
-          RECONNECT_EXIT=${PIPESTATUS[0]}
-
-          if [ "$PACKET_LOSS_EXIT" -ne 0 ] || [ "$RECONNECT_EXIT" -ne 0 ]; then
+          if [ "${CHAOS_EXIT}" -ne 0 ]; then
             exit 1
           fi
 

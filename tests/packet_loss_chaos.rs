@@ -1,8 +1,9 @@
-use grip::reconnect::{JitterGenerator, ReconnectState, ReconnectTracker};
+use grip::reconnect::{ReconnectState, ReconnectTracker};
 use grip::transport::adapter::{
     CloseReason, TransportAdapterKind, TransportEvent, TransportFrame, TransportTarget,
 };
 use grip::transport::build_transport_adapter;
+use std::env;
 
 #[derive(Debug, Clone, Copy)]
 enum PacketLossProfile {
@@ -22,8 +23,8 @@ impl PacketLossProfile {
 
     fn should_drop(self, frame_index: usize) -> bool {
         match self {
-            Self::OnePercent => (frame_index + 1) % 100 == 0,
-            Self::FivePercent => (frame_index + 1) % 20 == 0,
+            Self::OnePercent => (frame_index + 1).is_multiple_of(100),
+            Self::FivePercent => (frame_index + 1).is_multiple_of(20),
             Self::Burst => (40..50).contains(&frame_index) || (90..100).contains(&frame_index),
         }
     }
@@ -43,15 +44,6 @@ impl LossScenario {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct FixedJitter;
-
-impl JitterGenerator for FixedJitter {
-    fn next_factor(&mut self) -> f64 {
-        1.0
-    }
-}
-
 #[derive(Debug, Default)]
 struct ChaosRunStats {
     dropped_frames: usize,
@@ -63,6 +55,7 @@ async fn run_packet_loss_scenario(
     kind: TransportAdapterKind,
     scenario: LossScenario,
 ) -> Result<ChaosRunStats, String> {
+    let base_seed = chaos_seed();
     let mut adapter = build_transport_adapter(kind);
     let target = TransportTarget::try_new("127.0.0.1:443")
         .map_err(|err| format!("invalid target: {err}"))?;
@@ -85,7 +78,7 @@ async fn run_packet_loss_scenario(
     }
 
     let mut stats = ChaosRunStats::default();
-    let mut tracker = ReconnectTracker::with_jitter(FixedJitter);
+    let mut tracker = ReconnectTracker::new(scenario_seed(base_seed, kind, scenario));
 
     for frame_index in 0..scenario.total_frames {
         let stream_id = (frame_index % 8) as u64 + 1;
@@ -177,6 +170,27 @@ async fn run_packet_loss_scenario(
     }
 
     Ok(stats)
+}
+
+fn chaos_seed() -> u64 {
+    env::var("PHASE02_CHAOS_SEED")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(20260216)
+}
+
+fn scenario_seed(base_seed: u64, kind: TransportAdapterKind, scenario: LossScenario) -> u64 {
+    let kind_offset = match kind {
+        TransportAdapterKind::Quic => 0x51f0_02a1_u64,
+        TransportAdapterKind::WebSocket => 0x51f0_02b2_u64,
+    };
+    let profile_offset = match scenario.profile {
+        PacketLossProfile::OnePercent => 0x1001_u64,
+        PacketLossProfile::FivePercent => 0x1005_u64,
+        PacketLossProfile::Burst => 0x10ff_u64,
+    };
+
+    base_seed ^ (kind_offset << 16) ^ profile_offset
 }
 
 #[tokio::test(flavor = "current_thread")]

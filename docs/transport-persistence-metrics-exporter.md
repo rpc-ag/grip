@@ -13,13 +13,30 @@ Phase 02 exposes runtime transport and persistence metrics via a Prometheus-styl
 - `grip_transport_quic_connect_total`
 - `grip_transport_quic_send_total`
 - `grip_transport_quic_recv_total`
+- `grip_transport_quic_drop_total`
 - `grip_transport_ws_connect_total`
 - `grip_transport_ws_send_total`
 - `grip_transport_ws_recv_total`
+- `grip_transport_ws_drop_total`
 - `grip_persistence_commit_total`
+- `grip_persistence_queue_depth`
+- `grip_persistence_queue_depth_peak`
 - `grip_persistence_queue_overflow_total`
 - `grip_persistence_replay_started_total`
 - `grip_persistence_replay_timeout_total`
+- `grip_persistence_commit_latency_ms_bucket{le="..."}`
+- `grip_persistence_commit_latency_ms_count`
+- `grip_persistence_commit_latency_p95_ms`
+- `grip_persistence_commit_latency_p99_ms`
+- `grip_persistence_replay_start_to_first_byte_latency_ms_bucket{le="..."}`
+- `grip_persistence_replay_start_to_first_byte_latency_ms_count`
+- `grip_persistence_replay_start_to_first_byte_latency_p95_ms`
+- `grip_persistence_replay_start_to_first_byte_latency_p99_ms`
+- `grip_reconnect_retry_total`
+- `grip_reconnect_needs_attention_total`
+- `grip_introspection_latency_attribution_ms_bucket{latency_stage="..."}`
+- `grip_introspection_latency_attribution_ms_count{latency_stage="..."}`
+- `grip_introspection_latency_attribution_p99_ms{latency_stage="..."}`
 
 ## Staging visibility check
 

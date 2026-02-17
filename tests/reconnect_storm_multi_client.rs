@@ -1,9 +1,10 @@
-use grip::reconnect::{JitterGenerator, ReconnectState, ReconnectTracker};
+use grip::reconnect::{ReconnectState, ReconnectTracker};
 use grip::transport::adapter::{
     CloseReason, TransportAdapter, TransportAdapterKind, TransportEvent, TransportFrame,
     TransportTarget,
 };
 use grip::transport::build_transport_adapter;
+use std::env;
 use std::time::Duration;
 
 const CLIENTS_PER_TRANSPORT: usize = 24;
@@ -12,31 +13,22 @@ const OUTAGE_TICKS: u32 = 25;
 const RECOVERY_TICKS: u32 = 80;
 const TICK_DURATION: Duration = Duration::from_millis(100);
 
-#[derive(Debug, Clone, Copy)]
-struct FixedJitter;
-
-impl JitterGenerator for FixedJitter {
-    fn next_factor(&mut self) -> f64 {
-        1.0
-    }
-}
-
 struct StormClient {
     id: usize,
     kind: TransportAdapterKind,
     adapter: Box<dyn TransportAdapter>,
-    reconnect: ReconnectTracker<FixedJitter>,
+    reconnect: ReconnectTracker,
     connected: bool,
     next_retry_tick: u32,
 }
 
 impl StormClient {
-    fn new(id: usize, kind: TransportAdapterKind) -> Self {
+    fn new(id: usize, kind: TransportAdapterKind, seed: u64) -> Self {
         Self {
             id,
             kind,
             adapter: build_transport_adapter(kind),
-            reconnect: ReconnectTracker::with_jitter(FixedJitter),
+            reconnect: ReconnectTracker::new(seed),
             connected: false,
             next_retry_tick: 0,
         }
@@ -52,6 +44,7 @@ fn delay_to_ticks(delay: Duration) -> u32 {
 
 #[tokio::test(flavor = "current_thread")]
 async fn reconnect_storm_multi_client_harness_bounds_retry_rate_and_queue_depth() {
+    let base_seed = chaos_seed();
     let target = TransportTarget::try_new("127.0.0.1:443").expect("target should be valid");
     let expected_connected = TransportEvent::Connected {
         authority: "127.0.0.1:443".to_string(),
@@ -61,7 +54,8 @@ async fn reconnect_storm_multi_client_harness_bounds_retry_rate_and_queue_depth(
     for kind in [TransportAdapterKind::Quic, TransportAdapterKind::WebSocket] {
         for local_id in 0..CLIENTS_PER_TRANSPORT {
             let id = clients.len();
-            let mut client = StormClient::new(id, kind);
+            let seed = client_seed(base_seed, kind, local_id);
+            let mut client = StormClient::new(id, kind, seed);
             client
                 .adapter
                 .connect(target.clone())
@@ -237,4 +231,19 @@ async fn reconnect_storm_multi_client_harness_bounds_retry_rate_and_queue_depth(
             TransportEvent::Closed(CloseReason::Graceful)
         );
     }
+}
+
+fn chaos_seed() -> u64 {
+    env::var("PHASE02_CHAOS_SEED")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(20260216)
+}
+
+fn client_seed(base_seed: u64, kind: TransportAdapterKind, local_id: usize) -> u64 {
+    let kind_offset = match kind {
+        TransportAdapterKind::Quic => 0x2a11_u64,
+        TransportAdapterKind::WebSocket => 0x2b22_u64,
+    };
+    base_seed ^ (kind_offset << 24) ^ (local_id as u64)
 }

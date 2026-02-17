@@ -3,6 +3,7 @@ use grip::transport::adapter::{
     TransportTarget,
 };
 use grip::transport::buffer_pool::TransportBufferPoolConfig;
+use grip::transport::profile::TransportProfile;
 use grip::transport::quic::{
     QuicConnectionState, QuicFlowControlConfig, QuicTransportAdapter, QuicTransportConfig,
 };
@@ -124,6 +125,31 @@ fn quic_rejects_invalid_flow_control_config() {
         err,
         TransportAdapterError::InvalidConfig {
             reason: "max_bidirectional_streams must be >= 1"
+        }
+    );
+}
+
+#[test]
+fn quic_transport_profile_applies_flow_control_settings() {
+    let dev = QuicTransportAdapter::with_transport_profile(TransportProfile::Dev)
+        .expect("dev transport profile should build adapter");
+    assert_eq!(
+        dev.config().flow_control,
+        QuicFlowControlConfig {
+            max_bidirectional_streams: 16,
+            send_window_bytes: 128 * 1024,
+            recv_window_bytes: 128 * 1024,
+        }
+    );
+
+    let high = QuicTransportAdapter::with_transport_profile(TransportProfile::HighThroughput)
+        .expect("high-throughput transport profile should build adapter");
+    assert_eq!(
+        high.config().flow_control,
+        QuicFlowControlConfig {
+            max_bidirectional_streams: 128,
+            send_window_bytes: 1024 * 1024,
+            recv_window_bytes: 1024 * 1024,
         }
     );
 }

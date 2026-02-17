@@ -1,5 +1,6 @@
 use grip::persistence::{
-    CommitPolicy, CommitRequest, PersistenceWriteHandle, ReplayRequest, DEFAULT_WRITE_QUEUE_CAPACITY,
+    CommitPolicy, CommitRequest, PersistenceWriteHandle, ReplayRequest,
+    DEFAULT_WRITE_QUEUE_CAPACITY,
 };
 use grip::profile::resolve_profile;
 use grip::runtime::async_debug::{init_async_debug_console, TOKIO_CONSOLE_OPT_IN_ENV_VAR};
@@ -25,9 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!(
             "tokio-console runtime diagnostics enabled (source={source}); attach with `tokio-console`."
         );
-        eprintln!(
-            "tokio-console focus tasks: persistence_write_actor, persistence_replay_stream."
-        );
+        eprintln!("tokio-console focus tasks: persistence_write_actor, persistence_replay_stream.");
     } else {
         eprintln!(
             "tokio-console is disabled; use GRIP_PROFILE=debug or {TOKIO_CONSOLE_OPT_IN_ENV_VAR}=1."
@@ -47,12 +46,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn run_transport_smoke(
-    target: TransportTarget,
-) -> Result<(), Box<dyn std::error::Error>> {
-    run_adapter_smoke(QuicTransportAdapter::default(), target.clone(), b"phase02-quic".to_vec())
-        .await?;
-    run_adapter_smoke(WsTransportAdapter::default(), target, b"phase02-ws".to_vec()).await?;
+async fn run_transport_smoke(target: TransportTarget) -> Result<(), Box<dyn std::error::Error>> {
+    run_adapter_smoke(
+        QuicTransportAdapter::default(),
+        target.clone(),
+        b"phase02-quic".to_vec(),
+    )
+    .await?;
+    run_adapter_smoke(
+        WsTransportAdapter::default(),
+        target,
+        b"phase02-ws".to_vec(),
+    )
+    .await?;
     Ok(())
 }
 

@@ -2,6 +2,11 @@ use std::future::Future;
 use std::pin::Pin;
 use thiserror::Error;
 
+pub const DEFAULT_HANDSHAKE_TIMEOUT_MS: u64 = 1_500;
+pub const DEFAULT_AUTH_TIMEOUT_MS: u64 = 1_000;
+pub const TEST_HANDSHAKE_TIMEOUT_AUTHORITY_PREFIX: &str = "__grip_test_handshake_timeout__";
+pub const TEST_AUTH_TIMEOUT_AUTHORITY_PREFIX: &str = "__grip_test_auth_timeout__";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransportAdapterKind {
     Quic,
@@ -74,8 +79,28 @@ pub enum TransportAdapterError {
     NoPendingEvent,
     #[error("flow-control stream limit exceeded: max_streams={max_streams}")]
     FlowControlExceeded { max_streams: u32 },
+    #[error("transport handshake exceeded timeout: timeout_ms={timeout_ms}")]
+    HandshakeTimeout { timeout_ms: u64 },
+    #[error("transport authentication exceeded timeout: timeout_ms={timeout_ms}")]
+    AuthTimeout { timeout_ms: u64 },
     #[error("invalid transport configuration: {reason}")]
     InvalidConfig { reason: &'static str },
+}
+
+pub(crate) fn connect_timeout_error_for_authority(
+    authority: &str,
+) -> Option<TransportAdapterError> {
+    if authority.starts_with(TEST_HANDSHAKE_TIMEOUT_AUTHORITY_PREFIX) {
+        return Some(TransportAdapterError::HandshakeTimeout {
+            timeout_ms: DEFAULT_HANDSHAKE_TIMEOUT_MS,
+        });
+    }
+    if authority.starts_with(TEST_AUTH_TIMEOUT_AUTHORITY_PREFIX) {
+        return Some(TransportAdapterError::AuthTimeout {
+            timeout_ms: DEFAULT_AUTH_TIMEOUT_MS,
+        });
+    }
+    None
 }
 
 pub type TransportResultFuture<'a, T> =

@@ -21,8 +21,8 @@ fn phase02_async_debug_wiring_keeps_console_subscriber_profile_and_env_controls(
     assert!(!chaos_default.enabled);
     assert_eq!(chaos_default.source, None);
 
-    let async_debug_source = fs::read_to_string("src/runtime/async_debug.rs")
-        .expect("async debug source should exist");
+    let async_debug_source =
+        fs::read_to_string("src/runtime/async_debug.rs").expect("async debug source should exist");
     assert!(async_debug_source.contains("console_subscriber::init();"));
 
     let smoke_bin_source = fs::read_to_string("src/bin/phase02-async-debug-smoke.rs")
@@ -48,4 +48,5 @@ fn phase02_async_debug_runbook_covers_tokio_console_transport_persistence_workfl
     assert!(runbook.contains("persistence_replay_stream"));
     assert!(runbook.contains("task_name"));
     assert!(runbook.contains("parent_id"));
+    assert!(runbook.contains("console-subscriber"));
 }

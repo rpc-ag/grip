@@ -1,6 +1,7 @@
 # Transport Profile Config (Phase 02)
 
-Phase 02 transport runtime config supports profile-driven buffer pool sizing.
+Phase 02 transport runtime config supports profile-driven buffer pool sizing and flow-control
+budgets.
 
 ## Profile selection
 
@@ -27,11 +28,21 @@ Accepted profile names:
 
 These defaults match the CTO decision baseline for Phase 02 transport hot-path pooling.
 
+## Flow-control settings by profile
+
+| Profile | Max streams | Send window | Receive window |
+| --- | ---: | ---: | ---: |
+| `dev` | 16 | 128 KiB | 128 KiB |
+| `default` | 32 | 256 KiB | 256 KiB |
+| `high-throughput` | 128 | 1024 KiB | 1024 KiB |
+
 ## Smoke tests
 
 - `config_smoke_loads_dev_transport_profile`
 - `config_smoke_loads_default_transport_profile`
 - `config_smoke_loads_high_throughput_transport_profile`
+- `quic_transport_profile_applies_flow_control_settings`
+- `ws_transport_profile_applies_flow_control_settings`
 
 Suggested command:
 

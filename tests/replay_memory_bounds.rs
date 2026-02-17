@@ -57,7 +57,7 @@ async fn replay_large_stream_rss_stays_within_budget() {
     let mut rss_peak = rss_before_replay;
     while stream.recv().await.is_some() {
         chunk_count += 1;
-        if chunk_count % 64 == 0 {
+        if chunk_count.is_multiple_of(64) {
             if let Some(sample) = current_rss_kib() {
                 rss_peak = rss_peak.max(sample);
             }

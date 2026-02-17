@@ -137,3 +137,44 @@ async fn replay_stream_cancellation_stops_further_chunk_delivery() {
         .await
         .expect("shutdown should succeed after cancellation");
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn replay_stream_normalizes_low_request_bounds() {
+    let handle =
+        PersistenceWriteHandle::start(DEFAULT_WRITE_QUEUE_CAPACITY, CommitPolicy::default())
+            .expect("default persistence actor should start");
+    seed_records(&handle, 4).await;
+
+    let mut stream = handle
+        .start_replay_stream(ReplayRequest {
+            start_commit_index: 0,
+            max_items: 0,
+            window_capacity: 0,
+            chunk_send_timeout: Duration::ZERO,
+        })
+        .await
+        .expect("replay stream should normalize low bounds");
+
+    assert_eq!(stream.max_items(), 1);
+    assert_eq!(stream.window_capacity(), 1);
+
+    let chunk = stream
+        .recv()
+        .await
+        .expect("normalized replay stream should emit first chunk");
+    assert_eq!(chunk.commit_index, 1);
+    assert_eq!(chunk.payload, b"payload-1".to_vec());
+
+    let metrics = stream
+        .await_metrics()
+        .await
+        .expect("replay metrics should be delivered");
+    assert_eq!(metrics.emitted_chunks, 1);
+    assert!(!metrics.cancelled);
+    assert!(!metrics.timed_out);
+
+    handle
+        .shutdown()
+        .await
+        .expect("shutdown should succeed after normalized replay assertions");
+}
