@@ -25,6 +25,10 @@
       "value": 86.5,
       "sustained_seconds": 80
     },
+    "phase03_fd_usage_percent": {
+      "value": 91.0,
+      "sustained_seconds": 80
+    },
     "phase03_degraded_mode_state": {
       "value": 1.0,
       "sustained_seconds": 5

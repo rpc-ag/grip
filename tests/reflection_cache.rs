@@ -56,7 +56,8 @@ fn reflection_cache_evicts_in_deterministic_fifo_order_at_capacity() {
 
 #[test]
 fn reflection_cache_expires_entries_deterministically_by_ttl_cutoff() {
-    let mut cache = ReflectionCache::new(Duration::from_millis(10), 3).expect("cache config is valid");
+    let mut cache =
+        ReflectionCache::new(Duration::from_millis(10), 3).expect("cache config is valid");
     let base = Instant::now();
 
     cache.insert_at("x".to_string(), "1".to_string(), base);
@@ -101,8 +102,8 @@ fn reflection_cache_produces_identical_snapshots_for_repeated_sequences() {
     let base = Instant::now();
 
     let run_sequence = |start: Instant| {
-        let mut cache =
-            ReflectionCache::new(Duration::from_millis(12), 2).expect("cache config should be valid");
+        let mut cache = ReflectionCache::new(Duration::from_millis(12), 2)
+            .expect("cache config should be valid");
         cache.insert_at("k1".to_string(), "v1".to_string(), start);
         cache.insert_at(
             "k2".to_string(),

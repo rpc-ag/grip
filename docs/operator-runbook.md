@@ -45,6 +45,10 @@ For transport/persistence queue and backpressure operations, use:
 
 - `docs/persistence-queue-backpressure-table.md`
 - `docs/operator-degraded-mode-runbook.md`
+- `docs/phase02-commit-policy-benchmark.md`
+- `docs/replay-cap-operations.md`
+- `docs/transport-parity-contract.md`
+- `docs/transport-golden-trace-conformance.md`
 
 ## Phase 03 Introspection Runbook Link
 

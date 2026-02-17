@@ -38,6 +38,18 @@
           "critical_threshold_percent": 95.0
         },
         {
+          "title": "Memory Utilization (%)",
+          "metric": "phase03_memory_usage_percent",
+          "warn_threshold_percent": 80.0,
+          "critical_threshold_percent": 85.0
+        },
+        {
+          "title": "FD Utilization (%)",
+          "metric": "phase03_fd_usage_percent",
+          "warn_threshold_percent": 85.0,
+          "critical_threshold_percent": 90.0
+        },
+        {
           "title": "Error Rate by Class",
           "metrics": [
             "grip_decode_error_malformed_total",

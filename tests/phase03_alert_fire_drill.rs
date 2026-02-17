@@ -71,6 +71,7 @@ fn synthetic_alert_fire_drill_triggers_expected_phase03_alerts() {
         "phase03_replay_first_byte_p99_latency_breach",
         "phase03_queue_saturation_sustained",
         "phase03_memory_threshold_breach",
+        "phase03_fd_threshold_breach",
         "phase03_degraded_mode_entry",
     ]
     .into_iter()

@@ -1,6 +1,7 @@
 use grip::introspection::decode::{decode_frame, DecodeLimits, EncodedFrame};
 use grip::persistence::{
-    CommitPolicy, CommitRequest, PersistenceWriteHandle, ReplayRequest, DEFAULT_WRITE_QUEUE_CAPACITY,
+    CommitPolicy, CommitRequest, PersistenceWriteHandle, ReplayRequest,
+    DEFAULT_WRITE_QUEUE_CAPACITY,
 };
 use grip::transport::adapter::{
     CloseReason, TransportAdapterKind, TransportEvent, TransportTarget,
@@ -37,7 +38,8 @@ async fn phase03_budget_gate_load_generates_p99_latency_and_memory_report() {
 
     let stream_open_samples =
         measure_stream_open_latency(stream_open_iterations, &mut peak_rss_kib).await;
-    let frame_decode_samples = measure_frame_decode_latency(frame_decode_iterations, &mut peak_rss_kib);
+    let frame_decode_samples =
+        measure_frame_decode_latency(frame_decode_iterations, &mut peak_rss_kib);
     let (persistence_commit_samples, replay_first_byte_samples) = measure_persistence_latencies(
         persistence_commit_iterations,
         replay_iterations,

@@ -26,6 +26,7 @@ All runtime task spawning uses a shared wrapper:
 - Service and runtime tasks are spawned through the same helper:
   - `edge_http_server`
 - Direct `tokio::spawn` in `src/` is disallowed outside `src/runtime/task.rs`.
+- `runtime_task` span creation is centralized in `src/runtime/task.rs`.
 - Trace assertions intentionally fail when required metadata is missing:
   - `tracing_validator_rejects_runtime_task_missing_parent_id`
   - `tracing_validator_rejects_runtime_task_missing_task_name`

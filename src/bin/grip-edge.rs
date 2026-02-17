@@ -2,8 +2,10 @@ use axum::routing::get;
 use grip::control_api::{self, SeedToken};
 use grip::metrics::metrics_handler;
 use grip::profile::resolve_profile;
-use grip::runtime::observability::init_tracing_subscriber;
-use grip::runtime::task::spawn_task;
+use grip::runtime::observability::{
+    emit_structured_log_event, init_tracing_subscriber, StructuredLogContext,
+};
+use grip::runtime::task::{spawn_task, ROOT_PARENT_ID};
 
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8787";
 const DEFAULT_SEED_OWNER_ID: &str = "dev-owner";
@@ -14,6 +16,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = EdgeConfig::from_env();
     let resolved_profile = resolve_profile(None)?;
     let tracing_subscriber = init_tracing_subscriber(resolved_profile.profile)?;
+    let startup_context = StructuredLogContext::try_new(
+        "edge-startup",
+        "control-plane",
+        0,
+        &config.listen_addr,
+        ROOT_PARENT_ID,
+    )
+    .map_err(|source| format!("invalid startup structured log context: {source}"))?;
+    emit_structured_log_event("edge.startup", startup_context, Some(&config.seed_token));
 
     if tracing_subscriber.console_enabled {
         let source = tracing_subscriber

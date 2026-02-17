@@ -22,6 +22,8 @@ fn phase03_dashboard_and_alert_assets_cover_latency_and_degradation_thresholds()
     assert!(dashboard_text.contains("Persistence Commit p99 (ms)"));
     assert!(dashboard_text.contains("Replay First-Byte p99 (ms)"));
     assert!(dashboard_text.contains("Queue Saturation (%)"));
+    assert!(dashboard_text.contains("Memory Utilization (%)"));
+    assert!(dashboard_text.contains("FD Utilization (%)"));
     assert!(dashboard_text.contains("Error Rate by Class"));
     assert!(dashboard_text.contains("Degraded Mode State"));
 
@@ -32,6 +34,8 @@ fn phase03_dashboard_and_alert_assets_cover_latency_and_degradation_thresholds()
     assert!(alert_text.contains("phase03_replay_first_byte_p99_latency_breach"));
     assert!(alert_text.contains("phase03_queue_saturation_sustained"));
     assert!(alert_text.contains("phase03_memory_threshold_breach"));
+    assert!(alert_text.contains("phase03_fd_threshold_breach"));
+    assert!(alert_text.contains("phase03_fd_usage_percent"));
     assert!(alert_text.contains("phase03_degraded_mode_entry"));
 
     assert!(alert_text.contains("\"threshold\":150.0"));

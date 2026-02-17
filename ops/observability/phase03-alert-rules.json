@@ -56,6 +56,15 @@
       "description": "Memory usage exceeded 85% of configured hard limit for at least 60 seconds."
     },
     {
+      "name": "phase03_fd_threshold_breach",
+      "metric": "phase03_fd_usage_percent",
+      "comparator": ">",
+      "threshold": 90.0,
+      "duration_seconds": 60,
+      "severity": "critical",
+      "description": "FD usage exceeded 90% of configured hard limit for at least 60 seconds."
+    },
+    {
       "name": "phase03_degraded_mode_entry",
       "metric": "phase03_degraded_mode_state",
       "comparator": ">=",

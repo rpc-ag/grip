@@ -1,0 +1,54 @@
+name: phase03-chaos-profile-jobs
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+    inputs:
+      chaos_seed:
+        description: "Deterministic chaos seed (uint64)"
+        required: false
+        default: "20260216"
+
+permissions:
+  contents: read
+
+jobs:
+  chaos-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Phase 03 seeded chaos profile validation
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ci-artifacts/phase03-chaos-profile
+
+          CHAOS_SEED="${{ github.event.inputs.chaos_seed || '20260216' }}"
+          echo "${CHAOS_SEED}" > ci-artifacts/phase03-chaos-profile/chaos-seed.txt
+
+          ARTIFACT_DIR=ci-artifacts/phase03-chaos-profile \
+            PHASE03_RESILIENCE_CHAOS_SEED="${CHAOS_SEED}" \
+            scripts/phase03-introspection-resilience-check.sh \
+            2>&1 | tee ci-artifacts/phase03-chaos-profile/phase03-chaos-profile.log
+          CHAOS_EXIT=${PIPESTATUS[0]}
+
+          if [ "${CHAOS_EXIT}" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Phase 03 chaos profile artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase03-chaos-profile-artifacts
+          path: ci-artifacts/phase03-chaos-profile/
+          if-no-files-found: error
+          retention-days: 14

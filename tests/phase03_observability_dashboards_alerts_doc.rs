@@ -16,6 +16,8 @@ fn phase03_observability_dashboards_alerts_doc_covers_thresholds_and_fire_drill(
     assert!(doc.contains("200ms"));
     assert!(doc.contains("90%"));
     assert!(doc.contains("85%"));
+    assert!(doc.contains("phase03_fd_usage_percent"));
+    assert!(doc.contains("phase03_fd_threshold_breach"));
     assert!(doc.contains("60s"));
     assert!(doc.contains("phase03-alert-fire-drill-report.md"));
 }

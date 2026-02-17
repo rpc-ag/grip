@@ -17,18 +17,26 @@ These metric names are contract-stable for Phase 03 and must not be renamed with
 - `grip_transport_quic_connect_total`
 - `grip_transport_quic_send_total`
 - `grip_transport_quic_recv_total`
+- `grip_transport_quic_drop_total`
 - `grip_transport_ws_connect_total`
 - `grip_transport_ws_send_total`
 - `grip_transport_ws_recv_total`
+- `grip_transport_ws_drop_total`
 - `grip_persistence_commit_total`
+- `grip_persistence_queue_depth`
+- `grip_persistence_queue_depth_peak`
 - `grip_persistence_queue_overflow_total`
 - `grip_persistence_replay_started_total`
 - `grip_persistence_replay_timeout_total`
+- `grip_reconnect_retry_total`
+- `grip_reconnect_needs_attention_total`
 - `grip_decode_success_total`
 - `grip_decode_error_malformed_total`
 - `grip_decode_error_unsupported_version_total`
 - `grip_decode_error_limit_exceeded_total`
 - `grip_decode_error_internal_total`
+- `grip_introspection_latency_attribution_ms` (histogram family: `_bucket`, `_sum`, `_count`)
+- `grip_introspection_latency_attribution_p99_ms`
 
 ## Label policy
 
@@ -39,6 +47,7 @@ Allowed label classes (when explicitly introduced with schema/version update):
 
 - `transport_kind`: `quic`, `ws`
 - `decode_error_class`: `malformed`, `unsupported_version`, `limit_exceeded`, `internal`
+- `latency_stage`: `queue`, `process`, `io`, `persistence`, `backoff`, `total`
 - `component`: fixed subsystem names only
 - `state`: bounded enum-style states only
 
@@ -48,6 +57,10 @@ Forbidden label classes:
 - `stream_id`
 - `peer`
 - `request_id`
+- `trace_id`
+- `span_id`
+- `correlation_id`
+- `workspace_id`
 - user-provided endpoint/domain/token values
 - any unbounded free-form string
 

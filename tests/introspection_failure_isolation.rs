@@ -95,7 +95,9 @@ async fn assert_failure_isolated(kind: TransportAdapterKind) {
     );
 }
 
-fn transport_metric_names(kind: TransportAdapterKind) -> (&'static str, &'static str, &'static str) {
+fn transport_metric_names(
+    kind: TransportAdapterKind,
+) -> (&'static str, &'static str, &'static str) {
     match kind {
         TransportAdapterKind::Quic => (
             "grip_transport_quic_connect_total",

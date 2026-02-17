@@ -14,6 +14,17 @@ use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::registry::LookupSpan;
 
+#[test]
+fn spawn_wrapper_rejects_empty_task_name() {
+    let result = std::panic::catch_unwind(|| {
+        let _join = spawn_task("   ", async {});
+    });
+    assert!(
+        result.is_err(),
+        "spawn wrapper must reject empty task_name values"
+    );
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CapturedTaskSpan {
     task_name: Option<String>,
@@ -208,6 +219,10 @@ fn collect_rs_files(root: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+fn contains_direct_tokio_spawn(content: &str) -> bool {
+    content.contains("tokio::spawn(") || content.contains("tokio::task::spawn(")
+}
+
 #[test]
 fn phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
     let mut rust_files = Vec::new();
@@ -218,7 +233,7 @@ fn phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
         .filter(|path| path != Path::new("src/runtime/task.rs"))
         .filter_map(|path| {
             let content = fs::read_to_string(&path).expect("runtime source should be readable");
-            if content.contains("tokio::spawn(") {
+            if contains_direct_tokio_spawn(&content) {
                 Some(path.display().to_string())
             } else {
                 None
@@ -229,6 +244,32 @@ fn phase_owned_modules_use_spawn_wrapper_instead_of_tokio_spawn() {
     assert!(
         offenders.is_empty(),
         "direct tokio::spawn usage is disallowed in phase-owned modules: {offenders:?}"
+    );
+}
+
+#[test]
+fn runtime_task_span_name_is_centralized_in_spawn_wrapper_module() {
+    let mut rust_files = Vec::new();
+    collect_rs_files(Path::new("src"), &mut rust_files);
+
+    let offenders: Vec<String> = rust_files
+        .into_iter()
+        .filter(|path| path != Path::new("src/runtime/task.rs"))
+        .filter_map(|path| {
+            let content = fs::read_to_string(&path).expect("source should be readable");
+            if content.contains("info_span!(\"runtime_task\"")
+                || content.contains("tracing::info_span!(\"runtime_task\"")
+            {
+                Some(path.display().to_string())
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    assert!(
+        offenders.is_empty(),
+        "`runtime_task` span emission must stay centralized in src/runtime/task.rs: {offenders:?}"
     );
 }
 
@@ -298,7 +339,7 @@ fn transport_and_persistence_modules_use_spawn_wrapper_instead_of_tokio_spawn() 
         .into_iter()
         .filter_map(|path| {
             let content = fs::read_to_string(&path).expect("source should be readable");
-            if content.contains("tokio::spawn(") {
+            if contains_direct_tokio_spawn(&content) {
                 Some(path.display().to_string())
             } else {
                 None

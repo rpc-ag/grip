@@ -12,6 +12,7 @@ fn spawn_instrumentation_doc_covers_phase_03_enforcement_contract() {
     assert!(doc.contains("edge_http_server"));
     assert!(doc.contains("task_name"));
     assert!(doc.contains("parent_id"));
+    assert!(doc.contains("runtime_task` span creation is centralized"));
     assert!(doc.contains("tracing_validator_rejects_runtime_task_missing_parent_id"));
     assert!(doc.contains("tracing_validator_rejects_runtime_task_missing_task_name"));
     assert!(doc.contains("--test spawn_instrumentation"));

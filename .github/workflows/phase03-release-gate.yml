@@ -36,6 +36,27 @@ jobs:
             exit 1
           fi
 
+      - name: Generate Phase 03 release gate review record
+        if: success()
+        shell: bash
+        run: |
+          PHASE03_REVIEW_SKIP_GATE_RUN=1 \
+            PHASE03_BUDGET_REPORT_PATH=ci-artifacts/phase03-release-gate/phase03-budget-gate-report.md \
+            PHASE03_REVIEW_REPORT_PATH=ci-artifacts/phase03-release-gate/phase03-release-gate-review.md \
+            PHASE03_REVIEW_ENGINEERING_REVIEWER=engineering-oncall \
+            PHASE03_REVIEW_OPS_REVIEWER=ops-oncall \
+            scripts/phase03-release-gate-review.sh \
+            2>&1 | tee ci-artifacts/phase03-release-gate/release-gate-review.log
+
+      - name: Upload Phase 03 release gate review artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase03-release-gate-review
+          path: ci-artifacts/phase03-release-gate/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Phase 03 release gate artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4

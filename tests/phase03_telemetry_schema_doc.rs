@@ -26,6 +26,9 @@ fn phase03_telemetry_schema_doc_covers_metric_names_labels_cardinality_and_revie
     assert!(doc.contains("session_id"));
     assert!(doc.contains("stream_id"));
     assert!(doc.contains("request_id"));
+    assert!(doc.contains("trace_id"));
+    assert!(doc.contains("correlation_id"));
+    assert!(doc.contains("workspace_id"));
     assert!(doc.contains("unbounded free-form string"));
     assert!(doc.contains("platform + ops approval"));
     assert!(doc.contains("docs/reviews/phase03-telemetry-schema-review.md"));
