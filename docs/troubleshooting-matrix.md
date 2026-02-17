@@ -5,7 +5,7 @@ This matrix covers the MVP shared wildcard flow and single-node self-host setup.
 ## Scope and assumptions
 
 - MVP supports shared wildcard endpoints only; custom domains are out of scope.
-- Control API is available at `http://127.0.0.1:8787` in local/self-host examples.
+- Control API is available at `http://127.0.0.1:8787` in local/self-host compose examples.
 - Use `grip status` default output first, then `grip status --live` when deeper diagnosis is needed.
 
 ## Clean-machine prerequisites

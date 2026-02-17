@@ -16,7 +16,7 @@ OWNER_ID ?= dev-owner
 TUNNEL_NAME ?= quickstart
 TUNNEL_PROTOCOL ?= http
 DEST_PORT ?= 3000
-TUNNEL_ID ?= tnl_00000001
+TUNNEL_ID ?= 01khnmrv31bsawtp3k4t0p44dv
 IDEMPOTENCY_KEY ?= make-$(TUNNEL_NAME)-create-1
 DELETE_IDEMPOTENCY_KEY ?= make-$(TUNNEL_ID)-delete-1
 

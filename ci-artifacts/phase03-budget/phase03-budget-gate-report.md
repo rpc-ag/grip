@@ -14,13 +14,13 @@ Hard limit: 256 MiB
 
 | Gate | Observed | Budget | Status |
 | --- | ---: | ---: | --- |
-| stream_open_p99_ms | 0.087 ms | <= 150.0 ms | PASS |
-| frame_decode_p99_ms | 0.004 ms | <= 8.0 ms | PASS |
-| persistence_commit_p99_ms | 11.261 ms | <= 30.0 ms | PASS |
-| replay_first_byte_p99_ms | 0.123 ms | <= 200.0 ms | PASS |
-| memory_peak_ratio | 0.0131 | <= 0.70 | PASS |
+| stream_open_p99_ms | 0.110 ms | <= 150.0 ms | PASS |
+| frame_decode_p99_ms | 0.003 ms | <= 8.0 ms | PASS |
+| persistence_commit_p99_ms | 10.242 ms | <= 30.0 ms | PASS |
+| replay_first_byte_p99_ms | 0.082 ms | <= 200.0 ms | PASS |
+| memory_peak_ratio | 0.0134 | <= 0.70 | PASS |
 
 ## Memory Details
 
-- peak_rss_kib: 3440
-- rss_drift_percent_from_start: 23.56%
+- peak_rss_kib: 3520
+- rss_drift_percent_from_start: 24.29%
