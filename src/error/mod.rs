@@ -12,6 +12,8 @@ pub enum GripError {
     #[error(transparent)]
     CliValidation(#[from] CliValidationError),
     #[error(transparent)]
+    CliRuntime(#[from] CliRuntimeError),
+    #[error(transparent)]
     ControlApi(#[from] ControlApiError),
     #[error(transparent)]
     Domain(#[from] DomainError),
@@ -25,7 +27,11 @@ impl GripError {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::CliValidation(_) => 2,
-            Self::ControlApi(_) | Self::Domain(_) | Self::Runtime(_) | Self::Transport(_) => 10,
+            Self::CliRuntime(_)
+            | Self::ControlApi(_)
+            | Self::Domain(_)
+            | Self::Runtime(_)
+            | Self::Transport(_) => 10,
         }
     }
 }
@@ -34,6 +40,7 @@ impl Diagnostic for GripError {
     fn code<'a>(&'a self) -> Option<Box<dyn Display + 'a>> {
         match self {
             Self::CliValidation(err) => Diagnostic::code(err),
+            Self::CliRuntime(err) => Diagnostic::code(err),
             Self::ControlApi(err) => Diagnostic::code(err),
             Self::Domain(err) => Diagnostic::code(err),
             Self::Runtime(err) => Diagnostic::code(err),
@@ -44,6 +51,7 @@ impl Diagnostic for GripError {
     fn help<'a>(&'a self) -> Option<Box<dyn Display + 'a>> {
         match self {
             Self::CliValidation(err) => Diagnostic::help(err),
+            Self::CliRuntime(err) => Diagnostic::help(err),
             Self::ControlApi(err) => Diagnostic::help(err),
             Self::Domain(err) => Diagnostic::help(err),
             Self::Runtime(err) => Diagnostic::help(err),
@@ -54,11 +62,88 @@ impl Diagnostic for GripError {
     fn diagnostic_source(&self) -> Option<&dyn Diagnostic> {
         match self {
             Self::CliValidation(err) => Some(err),
+            Self::CliRuntime(err) => Some(err),
             Self::ControlApi(err) => Some(err),
             Self::Domain(err) => Some(err),
             Self::Runtime(err) => Some(err),
             Self::Transport(err) => Some(err),
         }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum CliRuntimeError {
+    #[error("edge base URL `{0}` is invalid")]
+    EdgeUrlInvalid(String),
+    #[error("stored auth token is missing")]
+    AuthTokenMissing,
+    #[error("stored auth token is empty")]
+    AuthTokenEmpty,
+    #[error("failed to persist auth token to `{path}`")]
+    AuthTokenStoreFailed {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to clear auth token from `{path}`")]
+    AuthTokenClearFailed {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to read auth token from `{path}`")]
+    AuthTokenReadFailed {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("edge request to `{url}` failed")]
+    EdgeRequestFailed {
+        url: String,
+        #[source]
+        source: reqwest::Error,
+    },
+    #[error("edge returned status {status} for `{url}`")]
+    EdgeResponseInvalid {
+        status: u16,
+        url: String,
+        body: String,
+    },
+}
+
+impl Diagnostic for CliRuntimeError {
+    fn code<'a>(&'a self) -> Option<Box<dyn Display + 'a>> {
+        Some(Box::new(match self {
+            Self::EdgeUrlInvalid(_) => "grip::cli::edge_url_invalid",
+            Self::AuthTokenMissing => "grip::cli::auth_token_missing",
+            Self::AuthTokenEmpty => "grip::cli::auth_token_empty",
+            Self::AuthTokenStoreFailed { .. } => "grip::cli::auth_token_store_failed",
+            Self::AuthTokenClearFailed { .. } => "grip::cli::auth_token_clear_failed",
+            Self::AuthTokenReadFailed { .. } => "grip::cli::auth_token_read_failed",
+            Self::EdgeRequestFailed { .. } => "grip::cli::edge_request_failed",
+            Self::EdgeResponseInvalid { .. } => "grip::cli::edge_response_invalid",
+        }))
+    }
+
+    fn help<'a>(&'a self) -> Option<Box<dyn Display + 'a>> {
+        Some(Box::new(match self {
+            Self::EdgeUrlInvalid(_) => "Set a valid edge base URL such as `http://localhost:8787`.",
+            Self::AuthTokenMissing => {
+                "Run `grip login --token <TOKEN>` or set `GRIP_TOKEN` for this shell."
+            }
+            Self::AuthTokenEmpty => "Run `grip login --token <TOKEN>` to overwrite the token file.",
+            Self::AuthTokenStoreFailed { .. } => {
+                "Ensure the token directory is writable, then retry."
+            }
+            Self::AuthTokenClearFailed { .. } => "Check file permissions and retry.",
+            Self::AuthTokenReadFailed { .. } => {
+                "Run `grip login --token <TOKEN>` to refresh local auth state."
+            }
+            Self::EdgeRequestFailed { .. } => "Verify edge health and connectivity, then retry.",
+            Self::EdgeResponseInvalid { .. } => {
+                "Inspect edge logs and response payload for remediation details."
+            }
+        }))
     }
 }
 

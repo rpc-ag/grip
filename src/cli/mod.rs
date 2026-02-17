@@ -36,6 +36,15 @@ pub struct Cli {
     )]
     pub profile: Option<String>,
 
+    #[arg(
+        long,
+        global = true,
+        value_name = "EDGE_URL",
+        help = "Edge base URL (default: http://localhost:8787).",
+        long_help = "Edge base URL used by CLI commands that call the control API. Resolution order: `--edge-url` > `GRIP_EDGE_BASE_URL` > `http://localhost:8787`."
+    )]
+    pub edge_url: Option<String>,
+
     #[command(subcommand)]
     pub command: commands::Command,
 }

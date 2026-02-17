@@ -2,11 +2,15 @@ use crate::cli::commands::Command;
 use crate::cli::Cli;
 use crate::profile::{resolve_profile, Profile, ProfileError};
 use miette::Diagnostic;
+use std::env;
 use thiserror::Error;
+
+const DEFAULT_EDGE_BASE_URL: &str = "http://localhost:8787";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidatedCli {
     pub profile: Profile,
+    pub edge_base_url: String,
     pub command: ValidatedCommand,
 }
 
@@ -57,10 +61,19 @@ pub enum CliValidationError {
         help("Use a path such as `/` or `/api` with no whitespace.")
     )]
     HttpPathInvalid(String),
+    #[error("edge base URL cannot be empty")]
+    #[diagnostic(
+        code(grip::cli::edge_url_empty),
+        help(
+            "Set a non-empty edge URL with `--edge-url` or `GRIP_EDGE_BASE_URL`, for example `http://localhost:8787`."
+        )
+    )]
+    EdgeUrlEmpty,
 }
 
 pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
     let profile = resolve_profile(cli.profile.as_deref())?.profile;
+    let edge_base_url = resolve_edge_base_url(cli.edge_url.as_deref())?;
 
     let command = match cli.command {
         Command::Login(login) => {
@@ -84,9 +97,33 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
         Command::Logout(_) => ValidatedCommand::Logout,
     };
 
-    Ok(ValidatedCli { profile, command })
+    Ok(ValidatedCli {
+        profile,
+        edge_base_url,
+        command,
+    })
 }
 
 fn is_valid_http_path(path: &str) -> bool {
     path.starts_with('/') && !path.chars().any(char::is_whitespace)
+}
+
+fn resolve_edge_base_url(cli_value: Option<&str>) -> Result<String, CliValidationError> {
+    if let Some(value) = cli_value {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return Err(CliValidationError::EdgeUrlEmpty);
+        }
+        return Ok(trimmed.to_string());
+    }
+
+    if let Ok(value) = env::var("GRIP_EDGE_BASE_URL") {
+        let trimmed = value.trim().to_string();
+        if trimmed.is_empty() {
+            return Err(CliValidationError::EdgeUrlEmpty);
+        }
+        return Ok(trimmed);
+    }
+
+    Ok(DEFAULT_EDGE_BASE_URL.to_string())
 }

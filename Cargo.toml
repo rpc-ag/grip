@@ -22,6 +22,7 @@ toml = "0.8.19"
 sharded-slab = "0.1.7"
 rkyv = { version = "0.7.45", features = ["validation"] }
 bytecheck = "0.6.12"
+reqwest = { version = "0.12.24", default-features = false, features = ["json", "rustls-tls"] }
 
 [dev-dependencies]
 assert_cmd = "2.0.16"
