@@ -1,0 +1,27 @@
+[Unit]
+Description=Grip Edge Service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=grip
+Group=grip
+WorkingDirectory=/var/lib/grip
+EnvironmentFile=/etc/grip/grip-edge.env
+ExecStart=/usr/local/bin/grip-edge
+Restart=always
+RestartSec=2s
+LimitNOFILE=65536
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ReadWritePaths=/var/lib/grip
+
+[Install]
+WantedBy=multi-user.target

@@ -2,6 +2,10 @@
 
 This guide covers single-node self-host deployment for `grip-edge`.
 
+For hardened production rollout (systemd + Caddy wildcard DNS/TLS), use:
+
+- `docs/production-deployment-guide.md`
+
 ## Scope
 
 - MVP single-node deployment

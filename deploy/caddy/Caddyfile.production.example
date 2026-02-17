@@ -1,0 +1,22 @@
+{
+    email ops@example.com
+}
+
+# Base domain + wildcard subdomain routing.
+# Replace domain names and DNS provider settings for your environment.
+grip.example.com, *.grip.example.com {
+    encode zstd gzip
+
+    # Wildcard certs usually require DNS challenge.
+    # Requires a Caddy build with your DNS provider module.
+    tls {
+        dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+    }
+
+    reverse_proxy 127.0.0.1:8787 {
+        header_up Host {host}
+        header_up X-Forwarded-Host {host}
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+    }
+}
