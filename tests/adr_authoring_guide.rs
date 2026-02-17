@@ -22,4 +22,3 @@ fn adr_authoring_guide_and_update_policy_are_published() {
     assert!(readme.contains("ADR Authoring Guide and Update Policy"));
     assert!(readme.contains("./authoring-guide.md"));
 }
-

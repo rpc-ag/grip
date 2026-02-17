@@ -2,8 +2,8 @@ use std::fs;
 
 #[test]
 fn feature_profiles_doc_covers_resolution_and_runtime_contract() {
-    let doc = fs::read_to_string("docs/feature-profiles.md")
-        .expect("feature profiles doc should exist");
+    let doc =
+        fs::read_to_string("docs/feature-profiles.md").expect("feature profiles doc should exist");
 
     assert!(doc.contains("# Feature Profiles and Runtime Behavior (MVP)"));
 

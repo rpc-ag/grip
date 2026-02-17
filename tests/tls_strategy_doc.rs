@@ -2,8 +2,7 @@ use std::fs;
 
 #[test]
 fn tls_strategy_doc_and_artifacts_are_runnable_for_dev_and_staging() {
-    let doc =
-        fs::read_to_string("docs/tls-strategy.md").expect("tls strategy doc should exist");
+    let doc = fs::read_to_string("docs/tls-strategy.md").expect("tls strategy doc should exist");
 
     assert!(doc.contains("# TLS Strategy (Dev and Staging)"));
     assert!(doc.contains("Option A: Dev self-signed TLS (runnable)"));

@@ -38,6 +38,10 @@ debug = 1
 codegen-units = 1
 incremental = false
 
+[profile.ci-overflow]
+inherits = "test"
+overflow-checks = true
+
 [[test]]
 name = "phase03_bolero_scenarios"
 harness = false

@@ -18,6 +18,12 @@ fn shutdown_runbook_documents_graceful_and_forced_stop_with_staging_dry_run() {
     assert!(runbook.contains("requested_workers = 4"));
     assert!(runbook.contains("stopped_workers = 4"));
     assert!(runbook.contains("timed_out_workers = []"));
+    assert!(runbook.contains("## Shutdown State Diagram"));
+    assert!(runbook.contains("stateDiagram-v2"));
+    assert!(runbook.contains("Running --> DrainRequested"));
+    assert!(runbook.contains("Draining --> GracefulStopped"));
+    assert!(runbook.contains("Draining --> ForcedTimeout"));
+    assert!(runbook.contains("ForcedTimeout --> ForceKill"));
 
     assert!(runbook.contains("## Staging Dry-Run Record"));
     assert!(runbook.contains("Dry-run date: `2026-02-13`"));

@@ -3,7 +3,7 @@ use axum::response::IntoResponse;
 use grip::ingress::{IngressOverload, INGRESS_OVERLOAD_CODE};
 use grip::overload::OverloadBoundary;
 use grip::persistence::{
-    CommitPolicy, CommitRequest, PersistenceWriteHandle, ReplayRequest,
+    CommitPolicy, CommitRequest, PersistenceError, PersistenceWriteHandle, ReplayRequest,
     DEFAULT_WRITE_QUEUE_CAPACITY,
 };
 use std::time::Duration;
@@ -109,4 +109,45 @@ async fn replay_backpressure_timeout_maps_to_explicit_status_and_code() {
         .shutdown()
         .await
         .expect("shutdown should succeed after replay timeout assertion");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn non_overload_paths_do_not_emit_overload_mappings() {
+    assert!(PersistenceError::ActorStopped.overload_mapping().is_none());
+
+    let handle =
+        PersistenceWriteHandle::start(DEFAULT_WRITE_QUEUE_CAPACITY, CommitPolicy::default())
+            .expect("default persistence actor should start");
+    handle
+        .commit(CommitRequest::new(12, b"ok".to_vec()))
+        .await
+        .expect("seed commit should succeed");
+
+    let mut stream = handle
+        .start_replay_stream(ReplayRequest {
+            start_commit_index: 1,
+            max_items: 1,
+            window_capacity: 2,
+            chunk_send_timeout: Duration::from_millis(50),
+        })
+        .await
+        .expect("replay stream should start");
+
+    let chunk = stream
+        .recv()
+        .await
+        .expect("non-overloaded replay stream should produce chunk");
+    assert_eq!(chunk.commit_index, 1);
+
+    let metrics = stream
+        .await_metrics()
+        .await
+        .expect("replay metrics should be available");
+    assert!(!metrics.timed_out);
+    assert!(metrics.overload_mapping().is_none());
+
+    handle
+        .shutdown()
+        .await
+        .expect("shutdown should succeed after non-overload assertions");
 }

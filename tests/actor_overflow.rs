@@ -3,13 +3,12 @@ use grip::runtime::actor_graph::{ActorGraphSupervisor, ActorMailboxCapacities, W
 use miette::Diagnostic;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Semaphore, SemaphorePermit};
 
 struct CountingAllocator;
 
 static LIVE_ALLOCATED_BYTES: AtomicUsize = AtomicUsize::new(0);
-static SERIAL_TEST_LOCK: Mutex<()> = Mutex::new(());
+static SERIAL_TEST_LOCK: Semaphore = Semaphore::const_new(1);
 
 #[global_allocator]
 static GLOBAL_ALLOCATOR: CountingAllocator = CountingAllocator;
@@ -69,9 +68,10 @@ fn live_allocated_bytes() -> usize {
     LIVE_ALLOCATED_BYTES.load(Ordering::Relaxed)
 }
 
-fn test_lock() -> MutexGuard<'static, ()> {
+async fn test_lock() -> SemaphorePermit<'static> {
     SERIAL_TEST_LOCK
-        .lock()
+        .acquire()
+        .await
         .expect("serial actor overflow test lock should be available")
 }
 
@@ -105,7 +105,7 @@ fn assert_mailbox_overflow(
 
 #[tokio::test(flavor = "current_thread")]
 async fn actor_mailbox_overflow_maps_to_deterministic_error_code_per_actor() {
-    let _guard = test_lock();
+    let _guard = test_lock().await;
     let (event_tx, _event_rx) = mpsc::unbounded_channel();
     let supervisor =
         ActorGraphSupervisor::start_with_capacities(event_tx, fixed_capacity_config(1))
@@ -131,7 +131,7 @@ async fn actor_mailbox_overflow_maps_to_deterministic_error_code_per_actor() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn overflow_harness_fills_inboxes_to_capacity_with_stable_memory() {
-    let _guard = test_lock();
+    let _guard = test_lock().await;
     const CAPACITY: usize = 8;
     const OVERFLOW_ATTEMPTS: usize = 12_000;
     const MAX_ALLOWED_DRIFT_BYTES: usize = 16 * 1024;

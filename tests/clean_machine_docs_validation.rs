@@ -38,9 +38,8 @@ fn quickstart_and_troubleshooting_docs_are_clean_machine_validated() {
 
     assert!(troubleshooting.contains("## Clean-machine prerequisites"));
     assert!(troubleshooting.contains("dig +short <public-host>"));
-    assert!(troubleshooting.contains(
-        "openssl s_client -connect <public-host>:443 -servername <public-host>"
-    ));
+    assert!(troubleshooting
+        .contains("openssl s_client -connect <public-host>:443 -servername <public-host>"));
     assert!(troubleshooting.contains("docker compose logs -f grip-edge"));
 
     let temp = tempfile::tempdir().expect("tempdir should exist");

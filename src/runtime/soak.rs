@@ -169,7 +169,7 @@ fn percentile_depth(samples: &[usize], percentile: u8) -> usize {
     let mut ordered = samples.to_vec();
     ordered.sort_unstable();
     let len = ordered.len();
-    let rank = ((len * usize::from(percentile)) + 99) / 100;
+    let rank = (len * usize::from(percentile)).div_ceil(100);
     ordered[rank.saturating_sub(1).min(len.saturating_sub(1))]
 }
 

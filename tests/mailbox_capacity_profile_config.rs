@@ -1,7 +1,7 @@
 use grip::runtime::actor_graph::{
     load_mailbox_capacities_from_path, ActorMailboxCapacities, MailboxCapacityProfile,
 };
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::io::Write;
 
 #[test]
 fn config_smoke_loads_dev_capacity_profile() {
@@ -19,12 +19,16 @@ fn config_smoke_loads_high_throughput_capacity_profile() {
 }
 
 fn assert_profile_loads(config_profile: &str, expected_profile: MailboxCapacityProfile) {
-    let config_path = temp_config_path();
-    std::fs::write(
-        &config_path,
-        format!("mailbox_capacity_profile = \"{config_profile}\"\n"),
+    let mut config_file = tempfile::NamedTempFile::new().expect("temp config file should exist");
+    write!(
+        config_file,
+        "mailbox_capacity_profile = \"{config_profile}\"\n"
     )
     .expect("config file should be writable");
+    config_file
+        .flush()
+        .expect("config file should be flushed before read");
+    let config_path = config_file.path();
 
     let capacities = load_mailbox_capacities_from_path(&config_path)
         .expect("capacity profile should load from config");
@@ -32,14 +36,4 @@ fn assert_profile_loads(config_profile: &str, expected_profile: MailboxCapacityP
         capacities,
         ActorMailboxCapacities::for_profile(expected_profile)
     );
-
-    let _ = std::fs::remove_file(config_path);
-}
-
-fn temp_config_path() -> std::path::PathBuf {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("system time should be monotonic")
-        .as_nanos();
-    std::env::temp_dir().join(format!("grip-capacity-profile-{nanos}.toml"))
 }

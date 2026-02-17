@@ -31,6 +31,7 @@ async fn quickstart_flow_creates_tunnel_and_routes_public_http_to_local_service(
                 .uri("/v1/tunnels")
                 .header("content-type", "application/json")
                 .header("authorization", "Bearer quickstart-token")
+                .header("idempotency-key", "quickstart-create-tunnel-1")
                 .body(Body::from(
                     json!({
                         "name": "quickstart-app",

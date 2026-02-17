@@ -23,8 +23,8 @@ fn operator_degraded_mode_runbook_covers_ws_fallback_emfile_and_staged_drill() {
 
 #[test]
 fn operator_runbook_links_degraded_mode_runbook() {
-    let runbook = fs::read_to_string("docs/operator-runbook.md")
-        .expect("operator runbook should exist");
+    let runbook =
+        fs::read_to_string("docs/operator-runbook.md").expect("operator runbook should exist");
 
     assert!(runbook.contains("docs/operator-degraded-mode-runbook.md"));
 }
