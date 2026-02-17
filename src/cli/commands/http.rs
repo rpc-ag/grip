@@ -2,13 +2,15 @@ use clap::Args;
 
 #[derive(Debug, Args)]
 #[command(
-    about = "Start an HTTP tunnel to a local port.",
-    long_about = "Start an HTTP tunnel to a local port and request a stable public \
-endpoint on the shared wildcard domain.",
+    about = "Run an HTTP tunnel agent for a local port.",
+    long_about = "Run an HTTP tunnel agent for a local port and request a stable public \
+endpoint on the shared wildcard domain. By default this command stays running until interrupted \
+so edge traffic can be forwarded to your local service.",
     after_help = "\
 Examples:
   grip http 3000
   grip http 8080 --path /api
+  grip http 8080 --oneshot
 "
 )]
 pub struct HttpCommand {
@@ -21,4 +23,10 @@ pub struct HttpCommand {
         help = "Path prefix on the public endpoint."
     )]
     pub path: String,
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Create the HTTP tunnel and exit without running the local relay agent."
+    )]
+    pub oneshot: bool,
 }

@@ -66,7 +66,7 @@ fn valid_command_specific_config_passes() {
     grip_cmd()
         .env("GRIP_EDGE_BASE_URL", &edge_url)
         .env("GRIP_AUTH_TOKEN_FILE", token_file.display().to_string())
-        .args(["http", "8080", "--path", "/api"])
+        .args(["http", "8080", "--path", "/api", "--oneshot"])
         .assert()
         .success()
         .stdout(contains("http tunnel created:"));

@@ -109,6 +109,29 @@ pub enum CliRuntimeError {
         url: String,
         body: String,
     },
+    #[error("failed to bind local HTTP relay on `{address}`")]
+    HttpRelayBindFailed {
+        address: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("local HTTP relay stopped unexpectedly")]
+    HttpRelayStoppedUnexpectedly,
+    #[error("local HTTP relay task join failed")]
+    HttpRelayJoinFailed {
+        #[source]
+        source: tokio::task::JoinError,
+    },
+    #[error("local HTTP relay server failed")]
+    HttpRelayServeFailed {
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed while waiting for interrupt signal")]
+    SignalWaitFailed {
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 impl Diagnostic for CliRuntimeError {
@@ -122,6 +145,11 @@ impl Diagnostic for CliRuntimeError {
             Self::AuthTokenReadFailed { .. } => "grip::cli::auth_token_read_failed",
             Self::EdgeRequestFailed { .. } => "grip::cli::edge_request_failed",
             Self::EdgeResponseInvalid { .. } => "grip::cli::edge_response_invalid",
+            Self::HttpRelayBindFailed { .. } => "grip::cli::http_relay_bind_failed",
+            Self::HttpRelayStoppedUnexpectedly => "grip::cli::http_relay_stopped_unexpectedly",
+            Self::HttpRelayJoinFailed { .. } => "grip::cli::http_relay_join_failed",
+            Self::HttpRelayServeFailed { .. } => "grip::cli::http_relay_serve_failed",
+            Self::SignalWaitFailed { .. } => "grip::cli::signal_wait_failed",
         }))
     }
 
@@ -142,6 +170,16 @@ impl Diagnostic for CliRuntimeError {
             Self::EdgeRequestFailed { .. } => "Verify edge health and connectivity, then retry.",
             Self::EdgeResponseInvalid { .. } => {
                 "Inspect edge logs and response payload for remediation details."
+            }
+            Self::HttpRelayBindFailed { .. } => "Ensure a free local port is available and retry.",
+            Self::HttpRelayStoppedUnexpectedly => {
+                "Restart `grip http` and inspect local process logs."
+            }
+            Self::HttpRelayJoinFailed { .. } | Self::HttpRelayServeFailed { .. } => {
+                "Restart `grip http`; if persistent, inspect local runtime errors."
+            }
+            Self::SignalWaitFailed { .. } => {
+                "Retry; if this persists, stop the process manually with SIGTERM."
             }
         }))
     }

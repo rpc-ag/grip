@@ -1,3 +1,9 @@
+use axum::body::{Body, Bytes};
+use axum::extract::{OriginalUri, State};
+use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
+use axum::response::Response;
+use axum::routing::any;
+use axum::Router;
 use clap::Parser;
 use grip::cli::validation::{validate, ValidatedCommand};
 use grip::cli::Cli;
@@ -43,27 +49,20 @@ async fn run() -> Result<(), GripError> {
         }
         ValidatedCommand::Http(http) => {
             let token = load_auth_token()?;
-            let idempotency_key =
-                unique_idempotency_key("http-create", &[http.port.to_string(), http.path.clone()]);
-            let created = edge
-                .create_tunnel(
-                    &token,
-                    &idempotency_key,
-                    CreateTunnelRequest {
-                        name: format!("http-{}", http.port),
-                        protocol: TunnelProtocol::Http,
-                        destination_port: http.port,
-                    },
-                )
-                .await?;
-            println!(
-                "http tunnel created: id={} name={} local_port={}",
-                created.id, created.name, created.destination_port
-            );
-            println!(
-                "forward test URL: {}/tunnel/{}{}",
-                edge.base_url, created.id, http.path
-            );
+            if http.oneshot {
+                let created =
+                    create_http_tunnel(&edge, &token, http.port, http.port, &http.path).await?;
+                println!(
+                    "http tunnel created: id={} name={} local_port={}",
+                    created.id, created.name, http.port
+                );
+                println!(
+                    "forward test URL: {}/tunnel/{}{}",
+                    edge.base_url, created.id, http.path
+                );
+            } else {
+                run_http_relay_session(&edge, &token, http.port, &http.path).await?;
+            }
         }
         ValidatedCommand::Tcp(tcp) => {
             let token = load_auth_token()?;
@@ -160,6 +159,54 @@ impl EdgeClient {
         let created: EdgeCreateTunnelResponse = decode_response(response, url).await?;
         Ok(created.tunnel)
     }
+
+    async fn delete_tunnel(
+        &self,
+        token: &str,
+        idempotency_key: &str,
+        tunnel_id: &str,
+    ) -> Result<(), GripError> {
+        let url = format!("{}/v1/tunnels/{tunnel_id}", self.base_url);
+        let response = self
+            .http
+            .delete(&url)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .send()
+            .await
+            .map_err(|source| CliRuntimeError::EdgeRequestFailed {
+                url: url.clone(),
+                source,
+            })?;
+        decode_empty_response(response, url).await
+    }
+}
+
+async fn create_http_tunnel(
+    edge: &EdgeClient,
+    token: &str,
+    local_port: u16,
+    destination_port: u16,
+    path: &str,
+) -> Result<Tunnel, GripError> {
+    let idempotency_key = unique_idempotency_key(
+        "http-create",
+        &[
+            local_port.to_string(),
+            destination_port.to_string(),
+            path.to_string(),
+        ],
+    );
+    edge.create_tunnel(
+        token,
+        &idempotency_key,
+        CreateTunnelRequest {
+            name: format!("http-{}", local_port),
+            protocol: TunnelProtocol::Http,
+            destination_port,
+        },
+    )
+    .await
 }
 
 async fn decode_response<T>(response: reqwest::Response, url: String) -> Result<T, GripError>
@@ -184,6 +231,178 @@ where
         .json::<T>()
         .await
         .map_err(|source| CliRuntimeError::EdgeRequestFailed { url, source }.into())
+}
+
+async fn decode_empty_response(response: reqwest::Response, url: String) -> Result<(), GripError> {
+    let status = response.status();
+    if !status.is_success() {
+        let body = response
+            .text()
+            .await
+            .unwrap_or_else(|_| "<unreadable response body>".to_string());
+        return Err(CliRuntimeError::EdgeResponseInvalid {
+            status: status.as_u16(),
+            url,
+            body,
+        }
+        .into());
+    }
+
+    Ok(())
+}
+
+#[derive(Clone)]
+struct HttpRelayState {
+    upstream_base_url: String,
+    http: reqwest::Client,
+}
+
+async fn run_http_relay_session(
+    edge: &EdgeClient,
+    token: &str,
+    local_port: u16,
+    path: &str,
+) -> Result<(), GripError> {
+    let relay_bind_address = "127.0.0.1:0";
+    let relay_listener = tokio::net::TcpListener::bind(relay_bind_address)
+        .await
+        .map_err(|source| CliRuntimeError::HttpRelayBindFailed {
+            address: relay_bind_address.to_string(),
+            source,
+        })?;
+    let relay_port = relay_listener
+        .local_addr()
+        .map_err(|source| CliRuntimeError::HttpRelayBindFailed {
+            address: relay_bind_address.to_string(),
+            source,
+        })?
+        .port();
+
+    let created = create_http_tunnel(edge, token, local_port, relay_port, path).await?;
+
+    println!(
+        "http tunnel created: id={} name={} local_port={} relay_port={}",
+        created.id, created.name, local_port, relay_port
+    );
+    println!(
+        "forward test URL: {}/tunnel/{}{}",
+        edge.base_url, created.id, path
+    );
+    println!(
+        "relay session active: edge -> 127.0.0.1:{} -> 127.0.0.1:{} (Ctrl-C to stop)",
+        relay_port, local_port
+    );
+
+    let relay_app = Router::new()
+        .route("/", any(relay_http_request))
+        .route("/*tail", any(relay_http_request))
+        .with_state(HttpRelayState {
+            upstream_base_url: format!("http://127.0.0.1:{local_port}"),
+            http: reqwest::Client::new(),
+        });
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+    let mut relay_task = tokio::spawn(async move {
+        axum::serve(relay_listener, relay_app)
+            .with_graceful_shutdown(async move {
+                let _ = shutdown_rx.await;
+            })
+            .await
+    });
+
+    tokio::select! {
+        signal = tokio::signal::ctrl_c() => {
+            signal.map_err(|source| CliRuntimeError::SignalWaitFailed { source })?;
+        }
+        relay_outcome = &mut relay_task => {
+            let relay_outcome =
+                relay_outcome.map_err(|source| CliRuntimeError::HttpRelayJoinFailed { source })?;
+            relay_outcome.map_err(|source| CliRuntimeError::HttpRelayServeFailed { source })?;
+            return Err(CliRuntimeError::HttpRelayStoppedUnexpectedly.into());
+        }
+    }
+
+    let _ = shutdown_tx.send(());
+    let relay_outcome = relay_task
+        .await
+        .map_err(|source| CliRuntimeError::HttpRelayJoinFailed { source })?;
+    relay_outcome.map_err(|source| CliRuntimeError::HttpRelayServeFailed { source })?;
+
+    let delete_idempotency_key = unique_idempotency_key("http-delete", &[created.id.clone()]);
+    if let Err(error) = edge
+        .delete_tunnel(token, &delete_idempotency_key, &created.id)
+        .await
+    {
+        eprintln!(
+            "warning: failed to delete tunnel {} on shutdown: {}",
+            created.id, error
+        );
+    } else {
+        println!("http tunnel deleted: id={}", created.id);
+    }
+
+    Ok(())
+}
+
+async fn relay_http_request(
+    State(state): State<HttpRelayState>,
+    OriginalUri(original_uri): OriginalUri,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, StatusCode> {
+    let target_url = format!(
+        "{}{}",
+        state.upstream_base_url,
+        uri_path_and_query(&original_uri)
+    );
+    let mut upstream_request = state.http.request(method, &target_url).body(body);
+    for (name, value) in &headers {
+        if name == header::HOST || is_hop_by_hop_header(name.as_str()) {
+            continue;
+        }
+        upstream_request = upstream_request.header(name, value);
+    }
+
+    let upstream_response = upstream_request
+        .send()
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let status = StatusCode::from_u16(upstream_response.status().as_u16())
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+
+    let mut response_builder = Response::builder().status(status);
+    for (name, value) in upstream_response.headers() {
+        if is_hop_by_hop_header(name.as_str()) {
+            continue;
+        }
+        response_builder = response_builder.header(name.as_str(), value.as_bytes());
+    }
+
+    let response_body = upstream_response
+        .bytes()
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    response_builder
+        .body(Body::from(response_body))
+        .map_err(|_| StatusCode::BAD_GATEWAY)
+}
+
+fn uri_path_and_query(uri: &Uri) -> String {
+    uri.path_and_query()
+        .map(|path_and_query| path_and_query.as_str().to_string())
+        .unwrap_or_else(|| "/".to_string())
+}
+
+fn is_hop_by_hop_header(name: &str) -> bool {
+    name.eq_ignore_ascii_case("connection")
+        || name.eq_ignore_ascii_case("keep-alive")
+        || name.eq_ignore_ascii_case("proxy-authenticate")
+        || name.eq_ignore_ascii_case("proxy-authorization")
+        || name.eq_ignore_ascii_case("te")
+        || name.eq_ignore_ascii_case("trailer")
+        || name.eq_ignore_ascii_case("transfer-encoding")
+        || name.eq_ignore_ascii_case("upgrade")
 }
 
 #[derive(Debug, Deserialize)]

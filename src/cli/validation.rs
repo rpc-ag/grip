@@ -32,6 +32,7 @@ pub struct LoginConfig {
 pub struct HttpConfig {
     pub port: u16,
     pub path: String,
+    pub oneshot: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +91,7 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
             ValidatedCommand::Http(HttpConfig {
                 port: http.port,
                 path: http.path,
+                oneshot: http.oneshot,
             })
         }
         Command::Tcp(tcp) => ValidatedCommand::Tcp(TcpConfig { port: tcp.port }),
