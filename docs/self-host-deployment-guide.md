@@ -49,14 +49,15 @@ curl -sS \
 curl -sS -X DELETE \
   -H "Authorization: Bearer dev-token" \
   -H "Idempotency-Key: selfhost-delete-1" \
-  http://127.0.0.1:8787/v1/tunnels/tnl_00000001
+  http://127.0.0.1:8787/v1/tunnels/<tunnel-id>
 ```
 
 5. Simulate edge-to-local forwarding:
 
 ```bash
 curl -sS \
-  http://127.0.0.1:8787/tunnel/tnl_00000001/healthz?source=self-host
+  -H "Host: <tunnel-id>.grip.local" \
+  http://127.0.0.1:8787/healthz?source=self-host
 ```
 
 6. Stop deployment:
@@ -91,6 +92,7 @@ Use the same health and control API verification commands from Option A.
 - `GRIP_SEED_OWNER_ID`
 - `GRIP_SEED_TOKEN`
 - `GRIP_TUNNEL_FORWARD_HOST` (host/IP that edge uses for local tunnel forwarding)
+- `GRIP_TUNNEL_BASE_DOMAIN` (base domain used for `<tunnel-id>.grip.local` routing)
 
 ## Operational checks
 

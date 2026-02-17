@@ -54,14 +54,15 @@ curl -sS \
   http://127.0.0.1:8787/v1/tunnels
 ```
 
-5. Forward test traffic through the edge tunnel path:
+5. Forward test traffic through the tunnel subdomain:
 
 ```bash
 curl -sS \
-  http://127.0.0.1:8787/tunnel/<tunnel-id>/healthz?source=quickstart
+  -H "Host: <tunnel-id>.grip.local" \
+  http://127.0.0.1:8787/healthz?source=quickstart
 ```
 
-The edge rewrites `/tunnel/<tunnel-id>/...` to the local tunnel destination port.
+With DNS/hosts mapped for `grip.local`, you can call `http://<tunnel-id>.grip.local/...` directly.
 
 6. Use CLI status surfaces:
 

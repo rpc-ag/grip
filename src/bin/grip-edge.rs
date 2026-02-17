@@ -14,6 +14,7 @@ const DEFAULT_SEED_OWNER_ID: &str = "dev-owner";
 const DEFAULT_SEED_TOKEN: &str = "dev-token";
 const DEFAULT_TUNNEL_FORWARD_HOST_LOCAL: &str = "127.0.0.1";
 const DEFAULT_TUNNEL_FORWARD_HOST_DOCKER: &str = "host.docker.internal";
+const DEFAULT_TUNNEL_BASE_DOMAIN: &str = "grip.local";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -40,12 +41,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    let state = control_api::ControlApiState::with_seed_tokens_and_forward_host(
+    let state = control_api::ControlApiState::with_seed_tokens_and_routing(
         [SeedToken {
             owner_id: config.seed_owner_id,
             token: config.seed_token,
         }],
         config.tunnel_forward_host,
+        config.tunnel_base_domain,
     );
     let app = control_api::router(state)
         .route("/healthz", get(healthz))
@@ -73,6 +75,7 @@ struct EdgeConfig {
     seed_owner_id: String,
     seed_token: String,
     tunnel_forward_host: String,
+    tunnel_base_domain: String,
 }
 
 impl EdgeConfig {
@@ -90,6 +93,10 @@ impl EdgeConfig {
             tunnel_forward_host: env_or_default(
                 "GRIP_TUNNEL_FORWARD_HOST",
                 default_tunnel_forward_host,
+            ),
+            tunnel_base_domain: env_or_default(
+                "GRIP_TUNNEL_BASE_DOMAIN",
+                DEFAULT_TUNNEL_BASE_DOMAIN,
             ),
         }
     }

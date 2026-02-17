@@ -18,15 +18,18 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
+use ulid::Ulid;
 
 pub const API_VERSION: &str = "v1";
 const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
 const DEFAULT_TUNNEL_FORWARD_HOST: &str = "127.0.0.1";
+const DEFAULT_TUNNEL_BASE_DOMAIN: &str = "grip.local";
 
 #[derive(Clone)]
 pub struct ControlApiState {
     store: Arc<Mutex<ControlStore>>,
     tunnel_forward_host: String,
+    tunnel_base_domain: String,
 }
 
 impl ControlApiState {
@@ -34,7 +37,11 @@ impl ControlApiState {
     where
         I: IntoIterator<Item = SeedToken>,
     {
-        Self::with_seed_tokens_and_forward_host(tokens, DEFAULT_TUNNEL_FORWARD_HOST)
+        Self::with_seed_tokens_and_routing(
+            tokens,
+            DEFAULT_TUNNEL_FORWARD_HOST,
+            DEFAULT_TUNNEL_BASE_DOMAIN,
+        )
     }
 
     pub fn with_seed_tokens_and_forward_host<I>(
@@ -44,9 +51,21 @@ impl ControlApiState {
     where
         I: IntoIterator<Item = SeedToken>,
     {
-        Self::with_seed_token_records_and_forward_host(
+        Self::with_seed_tokens_and_routing(tokens, tunnel_forward_host, DEFAULT_TUNNEL_BASE_DOMAIN)
+    }
+
+    pub fn with_seed_tokens_and_routing<I>(
+        tokens: I,
+        tunnel_forward_host: impl Into<String>,
+        tunnel_base_domain: impl Into<String>,
+    ) -> Self
+    where
+        I: IntoIterator<Item = SeedToken>,
+    {
+        Self::with_seed_token_records_and_routing(
             tokens.into_iter().map(SeedTokenRecord::from),
             tunnel_forward_host,
+            tunnel_base_domain,
         )
     }
 
@@ -54,12 +73,31 @@ impl ControlApiState {
     where
         I: IntoIterator<Item = SeedTokenRecord>,
     {
-        Self::with_seed_token_records_and_forward_host(tokens, DEFAULT_TUNNEL_FORWARD_HOST)
+        Self::with_seed_token_records_and_routing(
+            tokens,
+            DEFAULT_TUNNEL_FORWARD_HOST,
+            DEFAULT_TUNNEL_BASE_DOMAIN,
+        )
     }
 
     pub fn with_seed_token_records_and_forward_host<I>(
         tokens: I,
         tunnel_forward_host: impl Into<String>,
+    ) -> Self
+    where
+        I: IntoIterator<Item = SeedTokenRecord>,
+    {
+        Self::with_seed_token_records_and_routing(
+            tokens,
+            tunnel_forward_host,
+            DEFAULT_TUNNEL_BASE_DOMAIN,
+        )
+    }
+
+    pub fn with_seed_token_records_and_routing<I>(
+        tokens: I,
+        tunnel_forward_host: impl Into<String>,
+        tunnel_base_domain: impl Into<String>,
     ) -> Self
     where
         I: IntoIterator<Item = SeedTokenRecord>,
@@ -75,7 +113,6 @@ impl ControlApiState {
 
         Self {
             store: Arc::new(Mutex::new(ControlStore {
-                next_tunnel_id: 1,
                 next_request_id: 1,
                 tokens: token_records,
                 tunnels: HashMap::new(),
@@ -83,6 +120,7 @@ impl ControlApiState {
                 idempotency: ControlPlaneIdempotencyStore::default(),
             })),
             tunnel_forward_host: tunnel_forward_host.into(),
+            tunnel_base_domain: normalize_tunnel_base_domain(tunnel_base_domain.into()),
         }
     }
 
@@ -118,6 +156,7 @@ pub fn router(state: ControlApiState) -> Router {
             "/v1/tunnels/:tunnel_id",
             axum::routing::delete(delete_tunnel),
         )
+        .fallback(axum::routing::any(proxy_tunnel_subdomain_request))
         .with_state(state)
 }
 
@@ -175,7 +214,6 @@ impl From<SeedToken> for SeedTokenRecord {
 
 #[derive(Debug)]
 struct ControlStore {
-    next_tunnel_id: u64,
     next_request_id: u64,
     tokens: Vec<TokenRecord>,
     tunnels: HashMap<String, Tunnel>,
@@ -332,7 +370,7 @@ pub enum ControlApiError {
     #[error("tunnel protocol does not support HTTP proxy forwarding")]
     #[diagnostic(
         code(grip::control_api::tunnel_protocol_unsupported),
-        help("Use an HTTP tunnel for `/tunnel/<id>/...` forwarding paths.")
+        help("Use an HTTP tunnel and route traffic through `<tunnel-id>.grip.local`.")
     )]
     TunnelProtocolUnsupported,
     #[error("failed to proxy request through tunnel")]
@@ -390,7 +428,7 @@ impl ControlApiError {
                 "Use the same normalized payload for the same idempotency key, or generate a new key."
             }
             Self::TunnelProtocolUnsupported => {
-                "Use an HTTP tunnel for `/tunnel/<id>/...` forwarding paths."
+                "Use an HTTP tunnel and route traffic through `<tunnel-id>.grip.local`."
             }
             Self::TunnelForwardFailed => {
                 "Ensure the local destination service is reachable and retry."
@@ -491,8 +529,7 @@ async fn create_tunnel(
         }
     };
 
-    let tunnel_id = format!("tnl_{:08}", store.next_tunnel_id);
-    store.next_tunnel_id += 1;
+    let tunnel_id = next_tunnel_id_ulid(&store);
 
     let tunnel = Tunnel {
         id: tunnel_id.clone(),
@@ -620,6 +657,34 @@ async fn validate_token(
         valid: true,
         owner_id,
     }))
+}
+
+async fn proxy_tunnel_subdomain_request(
+    State(state): State<ControlApiState>,
+    OriginalUri(original_uri): OriginalUri,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let Some(tunnel_id) = tunnel_id_from_host_header(&headers, &state.tunnel_base_domain) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+
+    let proxied_path = original_uri.path().to_string();
+    match proxy_tunnel_request(
+        &state,
+        tunnel_id,
+        proxied_path,
+        original_uri,
+        method,
+        headers,
+        body,
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(error) => error.into_response(),
+    }
 }
 
 async fn proxy_tunnel_root_request(
@@ -815,6 +880,74 @@ fn next_request_id(store: &mut ControlStore) -> Result<RequestId, ControlApiErro
         .checked_add(1)
         .ok_or(ControlApiError::StateUnavailable)?;
     RequestId::try_from(raw).map_err(|_| ControlApiError::StateUnavailable)
+}
+
+fn next_tunnel_id_ulid(store: &ControlStore) -> String {
+    loop {
+        let candidate = Ulid::new().to_string().to_ascii_lowercase();
+        if !store.tunnels.contains_key(&candidate) {
+            return candidate;
+        }
+    }
+}
+
+fn normalize_tunnel_base_domain(value: String) -> String {
+    let normalized = value
+        .trim()
+        .trim_matches('.')
+        .to_ascii_lowercase()
+        .to_string();
+    if normalized.is_empty() {
+        DEFAULT_TUNNEL_BASE_DOMAIN.to_string()
+    } else {
+        normalized
+    }
+}
+
+fn tunnel_id_from_host_header(headers: &HeaderMap, tunnel_base_domain: &str) -> Option<String> {
+    let host = headers.get(header::HOST)?.to_str().ok()?;
+    let host = normalize_host(host)?;
+    if host == tunnel_base_domain {
+        return None;
+    }
+
+    let suffix = format!(".{tunnel_base_domain}");
+    if !host.ends_with(&suffix) {
+        return None;
+    }
+
+    let subdomain = &host[..host.len() - suffix.len()];
+    if subdomain.is_empty() || subdomain.contains('.') {
+        return None;
+    }
+
+    Some(subdomain.to_string())
+}
+
+fn normalize_host(raw_host: &str) -> Option<String> {
+    let trimmed = raw_host.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let host_without_port = match trimmed.rsplit_once(':') {
+        Some((host, port)) if port.chars().all(|ch| ch.is_ascii_digit()) && !host.contains(']') => {
+            host
+        }
+        _ => trimmed,
+    };
+
+    let normalized = host_without_port
+        .trim_matches('.')
+        .to_ascii_lowercase()
+        .to_string();
+    if normalized.is_empty() {
+        return None;
+    }
+    if normalized.starts_with('[') || normalized.contains('[') || normalized.contains(']') {
+        return None;
+    }
+    Some(normalized)
 }
 
 fn normalize_create_tunnel_payload(owner_id: &str, payload: &CreateTunnelRequest) -> String {

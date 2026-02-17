@@ -95,6 +95,10 @@ async fn tunnel_lifecycle_endpoints_contract_create_list_and_delete() {
         .as_str()
         .expect("id should be present")
         .to_string();
+    assert!(
+        is_ulid_like(&tunnel_id),
+        "expected tunnel id to be ULID-like, got `{tunnel_id}`"
+    );
 
     let list = app
         .clone()
@@ -232,6 +236,13 @@ fn assert_error_envelope(value: &Value, expected_code: &str) {
     assert!(value["error"]["help"]
         .as_str()
         .is_some_and(|help| !help.is_empty()));
+}
+
+fn is_ulid_like(value: &str) -> bool {
+    value.len() == 26
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || ('a'..='z').contains(&ch))
 }
 
 async fn read_json(response: axum::response::Response) -> Value {

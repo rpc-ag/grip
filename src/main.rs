@@ -9,6 +9,7 @@ use grip::cli::validation::{validate, ValidatedCommand};
 use grip::cli::Cli;
 use grip::control_api::{CreateTunnelRequest, Tunnel, TunnelProtocol};
 use grip::error::{CliRuntimeError, GripError};
+use grip::runtime::task::spawn_task;
 use grip::status::{render_live, render_plain, StatusSnapshot};
 use miette::Report;
 use serde::de::DeserializeOwned;
@@ -20,6 +21,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const AUTH_TOKEN_ENV: &str = "GRIP_TOKEN";
 const AUTH_TOKEN_FILE_ENV: &str = "GRIP_AUTH_TOKEN_FILE";
+const TUNNEL_BASE_DOMAIN_ENV: &str = "GRIP_TUNNEL_BASE_DOMAIN";
+const DEFAULT_TUNNEL_BASE_DOMAIN: &str = "grip.local";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -37,6 +40,7 @@ async fn run() -> Result<(), GripError> {
     let cli = Cli::parse();
     let validated = validate(cli)?;
     let edge = EdgeClient::new(&validated.edge_base_url)?;
+    let tunnel_base_domain = tunnel_base_domain();
 
     match validated.command {
         ValidatedCommand::Login(login) => {
@@ -57,11 +61,12 @@ async fn run() -> Result<(), GripError> {
                     created.id, created.name, http.port
                 );
                 println!(
-                    "forward test URL: {}/tunnel/{}{}",
-                    edge.base_url, created.id, http.path
+                    "forward test URL: {}",
+                    edge.tunnel_public_url(&created.id, &http.path, &tunnel_base_domain)
                 );
             } else {
-                run_http_relay_session(&edge, &token, http.port, &http.path).await?;
+                run_http_relay_session(&edge, &token, http.port, &http.path, &tunnel_base_domain)
+                    .await?;
             }
         }
         ValidatedCommand::Tcp(tcp) => {
@@ -180,6 +185,14 @@ impl EdgeClient {
             })?;
         decode_empty_response(response, url).await
     }
+
+    fn tunnel_public_url(&self, tunnel_id: &str, path: &str, tunnel_base_domain: &str) -> String {
+        let scheme = reqwest::Url::parse(&self.base_url)
+            .ok()
+            .map(|parsed| parsed.scheme().to_string())
+            .unwrap_or_else(|| "http".to_string());
+        format!("{scheme}://{tunnel_id}.{tunnel_base_domain}{path}")
+    }
 }
 
 async fn create_http_tunnel(
@@ -262,6 +275,7 @@ async fn run_http_relay_session(
     token: &str,
     local_port: u16,
     path: &str,
+    tunnel_base_domain: &str,
 ) -> Result<(), GripError> {
     let relay_bind_address = "0.0.0.0:0";
     let relay_listener = tokio::net::TcpListener::bind(relay_bind_address)
@@ -285,8 +299,8 @@ async fn run_http_relay_session(
         created.id, created.name, local_port, relay_port
     );
     println!(
-        "forward test URL: {}/tunnel/{}{}",
-        edge.base_url, created.id, path
+        "forward test URL: {}",
+        edge.tunnel_public_url(&created.id, path, tunnel_base_domain)
     );
     println!(
         "relay session active: edge -> relay:{} -> 127.0.0.1:{} (Ctrl-C to stop)",
@@ -302,7 +316,7 @@ async fn run_http_relay_session(
         });
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
-    let mut relay_task = tokio::spawn(async move {
+    let mut relay_task = spawn_task("cli_http_relay_server", async move {
         axum::serve(relay_listener, relay_app)
             .with_graceful_shutdown(async move {
                 let _ = shutdown_rx.await;
@@ -489,6 +503,14 @@ fn auth_token_path() -> PathBuf {
     }
 
     PathBuf::from(".grip-token")
+}
+
+fn tunnel_base_domain() -> String {
+    env::var(TUNNEL_BASE_DOMAIN_ENV)
+        .ok()
+        .map(|value| value.trim().trim_matches('.').to_ascii_lowercase())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| DEFAULT_TUNNEL_BASE_DOMAIN.to_string())
 }
 
 fn unique_idempotency_key(prefix: &str, fields: &[String]) -> String {
