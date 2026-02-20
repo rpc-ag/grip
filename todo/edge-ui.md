@@ -6,15 +6,15 @@ Provide an operator-facing web UI on the edge service to view, create, and delet
 
 ## Design Principles
 
-- [ ] Optimize for operators: dense data tables, fast actions, minimal navigation.
-- [ ] Prioritize clarity over decoration: neutral palette, semantic color only for status and risk.
-- [ ] Make dangerous actions hard to do accidentally.
-- [ ] Keep single-binary deployment ergonomics for self-hosted operators.
+- [x] Optimize for operators: dense data tables, fast actions, minimal navigation.
+- [x] Prioritize clarity over decoration: neutral palette, semantic color only for status and risk.
+- [x] Make dangerous actions hard to do accidentally.
+- [x] Keep single-binary deployment ergonomics for self-hosted operators.
 
 ## Architecture Decision (MVP)
 
 - [x] Delivery model: static SPA bundled and served by `grip-edge` (Option B).
-- [ ] Frontend stack: Vite + TypeScript SPA (`React` preferred; `Vue`/`Svelte` acceptable if team decides otherwise).
+- [x] Frontend stack: Vite + TypeScript SPA (`React` preferred; `Vue`/`Svelte` acceptable if team decides otherwise).
 - [x] Serve bundled assets from edge at `/ui` with SPA fallback routing.
 - [x] Keep browser isolated from raw control-plane token handling via BFF adapter.
 
@@ -50,12 +50,12 @@ Provide an operator-facing web UI on the edge service to view, create, and delet
 
 ## Library Choices (Embedding + Frontend)
 
-- [ ] Rust embedding/serving:
+- [x] Rust embedding/serving:
   - `rust-embed` for bundling `ui/dist` into the edge binary
   - `mime_guess` for asset content-type mapping
   - `axum-extra` for cookie/session extraction and setting
   - `tower-http` for security headers and optional compression
-- [ ] Frontend stack:
+- [x] Frontend stack:
   - `React` + `TypeScript` + `Vite`
   - `@tanstack/react-query` for polling/cache/state sync
   - `@tanstack/react-table` for dense operator table UX
@@ -71,9 +71,9 @@ Provide an operator-facing web UI on the edge service to view, create, and delet
 
 ## Primary Layout
 
-- [ ] Full-width dashboard shell with top header and main tunnel table.
+- [x] Full-width dashboard shell with top header and main tunnel table.
 - [x] Header left: branding/title (`Edge UI`).
-- [ ] Header right:
+- [x] Header right:
   - auto-refresh toggle (`ON/OFF`)
   - manual refresh icon button
   - user identity + logout action
@@ -81,8 +81,8 @@ Provide an operator-facing web UI on the edge service to view, create, and delet
   - title (`Tunnels`)
   - total tunnel count badge
   - primary action button (`+ Create Tunnel`)
-- [ ] Global toast/snackbar layer for API success/error feedback (`CONTROL_*` mapping).
-- [ ] Toast behavior policy:
+- [x] Global toast/snackbar layer for API success/error feedback (`CONTROL_*` mapping).
+- [x] Toast behavior policy:
   - success toasts auto-dismiss (about 4s)
   - error toasts require manual dismiss and support copyable error code
 
@@ -108,33 +108,33 @@ Provide an operator-facing web UI on the edge service to view, create, and delet
 
 ## Create Tunnel UX
 
-- [ ] Implement create flow in right-side drawer (not full-page navigation).
-- [ ] Keep table visible while drawer is open to preserve context.
-- [ ] Focus/keyboard behavior:
+- [x] Implement create flow in right-side drawer (not full-page navigation).
+- [x] Keep table visible while drawer is open to preserve context.
+- [x] Focus/keyboard behavior:
   - auto-focus `Name` on open
   - `Esc` closes drawer
   - `Enter` submits when form is valid
-- [ ] Form controls:
+- [x] Form controls:
   - `Name` text input (required)
   - `Protocol` segmented control (`HTTP` / `TCP`)
   - `Destination Port` numeric input with helper text (`1-65535`)
   - `Tunnel ID` field under `Advanced Settings` accordion
-- [ ] Validation:
+- [x] Validation:
   - inline errors on blur and submit
   - disable submit until required fields are valid
   - ULID format validation for optional `tunnel_id`
-- [ ] Actions: `Cancel` + `Create Tunnel`.
+- [x] Actions: `Cancel` + `Create Tunnel`.
 
 ## Delete Tunnel UX (Safety-Critical)
 
-- [ ] Trigger delete from row action control.
-- [ ] Show blocking confirmation modal with high-risk visual treatment.
-- [ ] Modal copy must state explicit impact:
+- [x] Trigger delete from row action control.
+- [x] Show blocking confirmation modal with high-risk visual treatment.
+- [x] Modal copy must state explicit impact:
   - active connections are dropped immediately
   - include tunnel-specific routing context (for example, `HTTP -> 8080`)
-- [ ] Require typed confirmation matching exact tunnel name before enabling delete.
-- [ ] Evaluate anti-bypass guard for confirmation input (for example, restrict paste) while preserving accessibility expectations.
-- [ ] Keep delete non-optimistic; complete only after API success response.
+- [x] Require typed confirmation matching exact tunnel name before enabling delete.
+- [x] Evaluate anti-bypass guard for confirmation input (for example, restrict paste) while preserving accessibility expectations.
+- [x] Keep delete non-optimistic; complete only after API success response.
 
 ## API + Backend Tasks
 
@@ -160,10 +160,10 @@ Provide an operator-facing web UI on the edge service to view, create, and delet
 
 ## Accessibility (A11y)
 
-- [ ] Ensure keyboard-only navigation across table, drawer, modal, and action menus.
-- [ ] Ensure status semantics are available via text labels/ARIA, not color only.
-- [ ] Ensure focus trap in drawer/modal and restore focus to trigger element on close.
-- [ ] Validate contrast for status, warning, and destructive action states.
+- [x] Ensure keyboard-only navigation across table, drawer, modal, and action menus.
+- [x] Ensure status semantics are available via text labels/ARIA, not color only.
+- [x] Ensure focus trap in drawer/modal and restore focus to trigger element on close.
+- [x] Validate contrast for status, warning, and destructive action states.
 
 ## Observability + Ops
 
@@ -181,22 +181,22 @@ Provide an operator-facing web UI on the edge service to view, create, and delet
 
 ## Security
 
-- [ ] Sanitize/escape all user-visible values.
+- [x] Sanitize/escape all user-visible values.
 - [x] Add per-token or per-owner rate limiting for create/delete.
 - [x] Add audit trail fields for destructive actions (`owner_id`, `tunnel_id`, `idempotency_key`).
 - [x] Prevent clickjacking for UI pages (`X-Frame-Options`/CSP strategy).
 
 ## Testing
 
-- [ ] Unit tests:
+- [x] Unit tests:
   - form validation
   - ULID validation
   - error envelope to toast mapping
-- [ ] Integration tests:
+- [x] Integration tests:
   - list/create/delete happy paths
   - auth failure (`401`/`403`) handling
   - idempotency conflict behavior (`409`)
-- [ ] E2E smoke:
+- [x] E2E smoke:
   - login to `/ui`
   - create tunnel
   - verify table row + copy actions
@@ -214,14 +214,14 @@ Provide an operator-facing web UI on the edge service to view, create, and delet
 
 ## Milestones
 
-- [ ] Milestone 1: SPA shell + secure login/session + read-only tunnel table.
-- [ ] Milestone 2: Create drawer and delete confirmation modal wired end-to-end.
-- [ ] Milestone 3: Hardening pass (security headers, metrics/logs, docs, full tests).
+- [x] Milestone 1: SPA shell + secure login/session + read-only tunnel table.
+- [x] Milestone 2: Create drawer and delete confirmation modal wired end-to-end.
+- [x] Milestone 3: Hardening pass (security headers, metrics/logs, docs, full tests).
 
 ## Definition of Done
 
-- [ ] Single `grip-edge` deploy serves `/ui` and `/ui/api/*` reliably.
-- [ ] Tunnel list/create/delete flows work with existing control API v1 contracts.
-- [ ] Destructive operations require explicit typed confirmation.
-- [ ] Auth/session avoids `localStorage` token persistence.
-- [ ] Test suite covers critical happy path and failure-path behavior.
+- [x] Single `grip-edge` deploy serves `/ui` and `/ui/api/*` reliably.
+- [x] Tunnel list/create/delete flows work with existing control API v1 contracts.
+- [x] Destructive operations require explicit typed confirmation.
+- [x] Auth/session avoids `localStorage` token persistence.
+- [x] Test suite covers critical happy path and failure-path behavior.

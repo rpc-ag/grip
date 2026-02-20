@@ -211,6 +211,109 @@ async fn ui_api_tunnel_lifecycle_create_list_delete() {
 }
 
 #[tokio::test]
+async fn ui_api_cookie_mutation_without_csrf_is_rejected() {
+    let app = app();
+
+    let login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/ui/api/session/login")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(login.status(), StatusCode::OK);
+    let session_cookie = login
+        .headers()
+        .get("set-cookie")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .expect("session cookie should be set")
+        .to_string();
+
+    let create = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/ui/api/tunnels")
+                .header("content-type", "application/json")
+                .header("cookie", &session_cookie)
+                .header("idempotency-key", "ui-csrf-missing-1")
+                .body(Body::from(
+                    json!({
+                        "name": "csrf-missing",
+                        "protocol": "http",
+                        "destination_port": 3333
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+
+    assert_eq!(create.status(), StatusCode::FORBIDDEN);
+    let payload = read_json(create).await;
+    assert_error_envelope(&payload, "CONTROL_CSRF_TOKEN_MISSING");
+}
+
+#[tokio::test]
+async fn ui_api_cookie_mutation_with_invalid_csrf_is_rejected() {
+    let app = app();
+
+    let login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/ui/api/session/login")
+                .header("authorization", "Bearer alice-token")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(login.status(), StatusCode::OK);
+    let session_cookie = login
+        .headers()
+        .get("set-cookie")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .expect("session cookie should be set")
+        .to_string();
+
+    let create = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/ui/api/tunnels")
+                .header("content-type", "application/json")
+                .header("cookie", &session_cookie)
+                .header("x-grip-csrf-token", "invalid-csrf-token")
+                .header("idempotency-key", "ui-csrf-invalid-1")
+                .body(Body::from(
+                    json!({
+                        "name": "csrf-invalid",
+                        "protocol": "http",
+                        "destination_port": 3334
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+
+    assert_eq!(create.status(), StatusCode::FORBIDDEN);
+    let payload = read_json(create).await;
+    assert_error_envelope(&payload, "CONTROL_CSRF_TOKEN_INVALID");
+}
+
+#[tokio::test]
 async fn ui_api_mutating_routes_generate_idempotency_key_when_missing() {
     let app = app();
 
@@ -254,6 +357,59 @@ async fn ui_api_mutating_routes_generate_idempotency_key_when_missing() {
         .await
         .expect("handler should return response");
     assert_eq!(delete.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn ui_api_create_returns_conflict_for_same_idempotency_key_with_different_payload() {
+    let app = app();
+
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/ui/api/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "ui-idem-conflict-1")
+                .body(Body::from(
+                    json!({
+                        "name": "idem-conflict-a",
+                        "protocol": "http",
+                        "destination_port": 3005
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+    assert_eq!(first.status(), StatusCode::CREATED);
+
+    let conflict = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/ui/api/tunnels")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer alice-token")
+                .header("idempotency-key", "ui-idem-conflict-1")
+                .body(Body::from(
+                    json!({
+                        "name": "idem-conflict-b",
+                        "protocol": "http",
+                        "destination_port": 3006
+                    })
+                    .to_string(),
+                ))
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+
+    assert_eq!(conflict.status(), StatusCode::CONFLICT);
+    let conflict_json = read_json(conflict).await;
+    assert_error_envelope(&conflict_json, "CONTROL_IDEMPOTENCY_PAYLOAD_CONFLICT");
 }
 
 #[tokio::test]

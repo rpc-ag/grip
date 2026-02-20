@@ -51,7 +51,7 @@ async fn ui_api_preflight_allows_configured_origin() {
             .headers()
             .get("access-control-allow-headers")
             .expect("allow-headers should be set"),
-        "authorization,content-type,idempotency-key"
+        "authorization,content-type,idempotency-key,x-grip-csrf-token"
     );
 }
 

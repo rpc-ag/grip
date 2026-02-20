@@ -13,6 +13,7 @@ use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{body::Bytes, Json, Router};
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use miette::Diagnostic;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -21,6 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
+use tower_http::compression::CompressionLayer;
 use ulid::Ulid;
 
 mod ui;
@@ -194,6 +196,7 @@ pub fn router(state: ControlApiState) -> Router {
             axum::routing::delete(delete_tunnel),
         )
         .fallback(axum::routing::any(proxy_tunnel_subdomain_request))
+        .layer(CompressionLayer::new())
         .with_state(state)
 }
 
@@ -1026,7 +1029,7 @@ async fn ui_session_logout(
         let log_headers = headers.clone();
         let secure_cookie = should_set_secure_cookie(&headers);
         let mut owner_for_log: Option<String> = None;
-        if let Some(session_id) = ui_session_id_from_cookie(&headers).map(str::to_owned) {
+        if let Some(session_id) = ui_session_id_from_cookie(&headers) {
             let session = authenticate_ui_session(&state, &headers)?;
             let csrf = csrf_token(&headers)?;
             if csrf != session.csrf_token {
@@ -1477,11 +1480,11 @@ fn authenticate_ui_session(
 
     let session = store
         .ui_sessions
-        .get(session_id)
+        .get(&session_id)
         .cloned()
         .ok_or(ControlApiError::SessionInvalid)?;
     if now >= session.expires_at {
-        store.ui_sessions.remove(session_id);
+        store.ui_sessions.remove(&session_id);
         return Err(ControlApiError::SessionExpired);
     }
     Ok(session)
@@ -1500,38 +1503,36 @@ fn csrf_token(headers: &HeaderMap) -> Result<&str, ControlApiError> {
     Ok(trimmed)
 }
 
-fn ui_session_id_from_cookie(headers: &HeaderMap) -> Option<&str> {
-    let cookie_header = headers.get(header::COOKIE)?.to_str().ok()?;
-    cookie_header.split(';').find_map(|cookie| {
-        let mut parts = cookie.trim().splitn(2, '=');
-        let key = parts.next()?.trim();
-        let value = parts.next()?.trim();
-        if key == UI_SESSION_COOKIE_NAME && !value.is_empty() {
-            Some(value)
-        } else {
-            None
-        }
-    })
+fn ui_session_id_from_cookie(headers: &HeaderMap) -> Option<String> {
+    let jar = CookieJar::from_headers(headers);
+    let value = jar.get(UI_SESSION_COOKIE_NAME)?.value().trim();
+    if value.is_empty() {
+        return None;
+    }
+    Some(value.to_string())
 }
 
 fn build_ui_session_cookie(session_id: &str, secure: bool) -> String {
-    let secure_suffix = if secure { "; Secure" } else { "" };
-    format!(
-        "{name}={value}; Path=/ui/api; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}",
-        name = UI_SESSION_COOKIE_NAME,
-        value = session_id,
-        max_age = UI_SESSION_MAX_AGE_SECONDS,
-        secure = secure_suffix
-    )
+    let mut cookie = Cookie::new(UI_SESSION_COOKIE_NAME.to_string(), session_id.to_string());
+    cookie.set_path("/ui/api");
+    cookie.set_http_only(true);
+    cookie.set_same_site(SameSite::Lax);
+    if secure {
+        cookie.set_secure(true);
+    }
+    cookie.to_string()
 }
 
 fn clear_ui_session_cookie(secure: bool) -> String {
-    let secure_suffix = if secure { "; Secure" } else { "" };
-    format!(
-        "{name}=; Path=/ui/api; HttpOnly; SameSite=Lax; Max-Age=0{secure}",
-        name = UI_SESSION_COOKIE_NAME,
-        secure = secure_suffix
-    )
+    let mut cookie = Cookie::new(UI_SESSION_COOKIE_NAME.to_string(), String::new());
+    cookie.make_removal();
+    cookie.set_path("/ui/api");
+    cookie.set_http_only(true);
+    cookie.set_same_site(SameSite::Lax);
+    if secure {
+        cookie.set_secure(true);
+    }
+    cookie.to_string()
 }
 
 fn should_set_secure_cookie(headers: &HeaderMap) -> bool {

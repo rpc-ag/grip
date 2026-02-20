@@ -1,7 +1,21 @@
+import {
+  createTunnelValidationErrors,
+  mapControlErrorEnvelope,
+  sanitizeErrorCode,
+  sanitizeUiText,
+} from "./app-core.js";
+
 const EDGE_UI_SHELL_MARKER = "Edge UI shell loaded";
 const TUNNELS_ROUTE = "/ui/api/tunnels";
+const UI_SESSION_WHOAMI_ROUTE = "/ui/api/session/whoami";
+const UI_SESSION_LOGOUT_ROUTE = "/ui/api/session/logout";
+const UI_SESSION_CSRF_HEADER = "X-Grip-Csrf-Token";
 const POLL_INTERVAL_MS = 5000;
 const MANUAL_REFRESH_DEBOUNCE_MS = 900;
+const SUCCESS_TOAST_DISMISS_MS = 4000;
+const ERROR_TOAST_DEDUPE_WINDOW_MS = 15000;
+const CREATE_IDEMPOTENCY_PREFIX = "ui-create";
+const DELETE_IDEMPOTENCY_PREFIX = "ui-delete";
 const TUNNELING_GUIDE_URL = "https://github.com/rpc-ag/grip/blob/main/docs/edge-ui.md";
 const DEFAULT_PUBLIC_TUNNEL_DOMAIN = "shared.grip.test";
 
@@ -22,9 +36,16 @@ if (!root) {
           <div class="shell__controls">
             <label class="shell__toggle">
               <input id="auto-refresh-toggle" type="checkbox" checked />
-              Auto-refresh
+              Auto-refresh:
+              <span id="auto-refresh-state" class="shell__toggle-state">ON</span>
             </label>
-            <button id="manual-refresh" type="button">Refresh</button>
+            <button id="manual-refresh" type="button" aria-label="Refresh tunnels">
+              <span class="shell__refresh-icon" aria-hidden="true">↻</span>
+            </button>
+          </div>
+          <div class="shell__session">
+            <span id="session-owner" class="shell__session-owner">User: loading...</span>
+            <button id="session-logout" type="button">Logout</button>
           </div>
           <p class="shell__updated">
             Last updated:
@@ -92,6 +113,135 @@ if (!root) {
           </div>
         </section>
       </main>
+      <section
+        id="toast-region"
+        class="toast-region"
+        aria-live="polite"
+        aria-relevant="additions"
+      ></section>
+      <section id="create-drawer" class="drawer" hidden>
+        <div id="create-drawer-backdrop" class="drawer__backdrop"></div>
+        <aside
+          id="create-drawer-panel"
+          class="drawer__panel"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-drawer-title"
+        >
+          <div class="drawer__header">
+            <h3 id="create-drawer-title" class="drawer__title">Create tunnel</h3>
+            <button
+              id="create-drawer-close"
+              type="button"
+              class="drawer__close"
+              aria-label="Close create tunnel drawer"
+            >
+              ×
+            </button>
+          </div>
+          <form id="create-form" class="drawer__form" novalidate>
+            <label class="drawer__label" for="create-name-input">Name</label>
+            <input id="create-name-input" type="text" autocomplete="off" required />
+            <p id="create-error-name" class="drawer__field-error" hidden></p>
+
+            <span class="drawer__label">Protocol</span>
+            <div class="drawer__segmented" role="radiogroup" aria-label="Protocol">
+              <label class="drawer__segment">
+                <input
+                  id="create-protocol-http"
+                  name="create-protocol"
+                  type="radio"
+                  value="http"
+                  checked
+                />
+                <span>HTTP</span>
+              </label>
+              <label class="drawer__segment">
+                <input
+                  id="create-protocol-tcp"
+                  name="create-protocol"
+                  type="radio"
+                  value="tcp"
+                />
+                <span>TCP</span>
+              </label>
+            </div>
+
+            <label class="drawer__label" for="create-port-input">Destination Port</label>
+            <input
+              id="create-port-input"
+              type="number"
+              min="1"
+              max="65535"
+              inputmode="numeric"
+              required
+            />
+            <p class="drawer__hint">1 - 65535</p>
+            <p id="create-error-port" class="drawer__field-error" hidden></p>
+
+            <details id="create-advanced" class="drawer__advanced">
+              <summary>Advanced Settings</summary>
+              <label class="drawer__label" for="create-tunnel-id-input">Tunnel ID</label>
+              <input id="create-tunnel-id-input" type="text" autocomplete="off" />
+              <p class="drawer__hint">Optional ULID (26 chars)</p>
+              <p id="create-error-tunnel-id" class="drawer__field-error" hidden></p>
+            </details>
+
+            <div class="drawer__actions">
+              <button id="create-cancel" type="button">Cancel</button>
+              <button id="create-submit" type="submit" class="drawer__submit" disabled>
+                Create Tunnel
+              </button>
+            </div>
+          </form>
+        </aside>
+      </section>
+      <section id="delete-modal" class="modal" hidden>
+        <div id="delete-modal-backdrop" class="modal__backdrop"></div>
+        <div
+          id="delete-modal-panel"
+          class="modal__panel modal__panel--danger"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-modal-title"
+          aria-describedby="delete-modal-description"
+        >
+          <div class="modal__header">
+            <h3 id="delete-modal-title" class="modal__title">Delete tunnel?</h3>
+            <button
+              id="delete-modal-close"
+              type="button"
+              class="modal__close"
+              aria-label="Close delete confirmation"
+            >
+              ×
+            </button>
+          </div>
+          <p id="delete-modal-description" class="modal__description">
+            This action cannot be undone. All active connections will be dropped immediately.
+          </p>
+          <p id="delete-modal-impact" class="modal__impact"></p>
+          <label class="modal__confirm-label" for="delete-modal-confirm-input">
+            To confirm, type the tunnel name:
+            <code id="delete-modal-confirm-name"></code>
+          </label>
+          <input
+            id="delete-modal-confirm-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p class="modal__confirm-note">
+            Paste remains enabled to preserve accessibility; exact name match is required.
+          </p>
+          <div class="modal__actions">
+            <button id="delete-modal-cancel" type="button">Cancel</button>
+            <button id="delete-modal-confirm" type="button" class="modal__delete" disabled>
+              Delete tunnel
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   `;
 
@@ -108,7 +258,37 @@ if (!root) {
   const emptyStateDescriptionEl = document.getElementById("empty-state-description");
   const emptyCreateTunnelEl = document.getElementById("empty-create-tunnel");
   const autoRefreshToggleEl = document.getElementById("auto-refresh-toggle");
+  const autoRefreshStateEl = document.getElementById("auto-refresh-state");
   const manualRefreshEl = document.getElementById("manual-refresh");
+  const sessionOwnerEl = document.getElementById("session-owner");
+  const sessionLogoutEl = document.getElementById("session-logout");
+  const toastRegionEl = document.getElementById("toast-region");
+  const createDrawerEl = document.getElementById("create-drawer");
+  const createDrawerBackdropEl = document.getElementById("create-drawer-backdrop");
+  const createDrawerPanelEl = document.getElementById("create-drawer-panel");
+  const createDrawerCloseEl = document.getElementById("create-drawer-close");
+  const createFormEl = document.getElementById("create-form");
+  const createNameInputEl = document.getElementById("create-name-input");
+  const createProtocolHttpEl = document.getElementById("create-protocol-http");
+  const createProtocolTcpEl = document.getElementById("create-protocol-tcp");
+  const createPortInputEl = document.getElementById("create-port-input");
+  const createAdvancedEl = document.getElementById("create-advanced");
+  const createTunnelIdInputEl = document.getElementById("create-tunnel-id-input");
+  const createNameErrorEl = document.getElementById("create-error-name");
+  const createPortErrorEl = document.getElementById("create-error-port");
+  const createTunnelIdErrorEl = document.getElementById("create-error-tunnel-id");
+  const createCancelEl = document.getElementById("create-cancel");
+  const createSubmitEl = document.getElementById("create-submit");
+  const deleteModalEl = document.getElementById("delete-modal");
+  const deleteModalBackdropEl = document.getElementById("delete-modal-backdrop");
+  const deleteModalPanelEl = document.getElementById("delete-modal-panel");
+  const deleteModalCloseEl = document.getElementById("delete-modal-close");
+  const deleteModalTitleEl = document.getElementById("delete-modal-title");
+  const deleteModalImpactEl = document.getElementById("delete-modal-impact");
+  const deleteModalConfirmNameEl = document.getElementById("delete-modal-confirm-name");
+  const deleteModalConfirmInputEl = document.getElementById("delete-modal-confirm-input");
+  const deleteModalCancelEl = document.getElementById("delete-modal-cancel");
+  const deleteModalConfirmEl = document.getElementById("delete-modal-confirm");
   const tunnelRowsById = new Map();
   let tunnelCache = [];
   let activeFilterQuery = "";
@@ -116,6 +296,21 @@ if (!root) {
   let pollTimer = null;
   let loadInFlight = false;
   let manualRefreshTimer = null;
+  let sessionLoadInFlight = false;
+  let logoutInFlight = false;
+  let sessionCsrfToken = "";
+  let toastSequence = 0;
+  const recentErrorToastAt = new Map();
+  let createFlowInFlight = false;
+  let createTriggerEl = null;
+  const createTouchedFields = {
+    name: false,
+    destination_port: false,
+    tunnel_id: false,
+  };
+  let deleteFlowInFlight = false;
+  let deleteTarget = null;
+  let deleteTriggerEl = null;
   let initialLoadPending = true;
 
   const setLastUpdated = (timestamp) => {
@@ -127,7 +322,7 @@ if (!root) {
 
   const setSummary = (text) => {
     if (!summaryEl) return;
-    summaryEl.textContent = text;
+    summaryEl.textContent = sanitizeUiText(text, 280);
   };
 
   const setTunnelCount = (count) => {
@@ -136,81 +331,48 @@ if (!root) {
     tunnelCountBadgeEl.setAttribute("aria-label", `${count} tunnels total`);
   };
 
-  const normalizeFilterQuery = (value) =>
-    String(value || "")
-      .trim()
-      .toLowerCase();
-
-  const normalizeSortKey = (value) => {
-    const sortKey = String(value || "").trim().toLowerCase();
-    if (
-      sortKey === "name-desc" ||
-      sortKey === "protocol-asc" ||
-      sortKey === "protocol-desc"
-    ) {
-      return sortKey;
-    }
-    return "name-asc";
+  const setAutoRefreshState = (enabled) => {
+    if (!autoRefreshStateEl) return;
+    autoRefreshStateEl.textContent = enabled ? "ON" : "OFF";
+    autoRefreshStateEl.className = enabled
+      ? "shell__toggle-state shell__toggle-state--on"
+      : "shell__toggle-state shell__toggle-state--off";
   };
 
-  const tunnelFilterText = (tunnel) =>
-    [
-      typeof tunnel.name === "string" ? tunnel.name : "",
-      typeof tunnel.id === "string" ? tunnel.id : "",
-      typeof tunnel.protocol === "string" ? tunnel.protocol : "",
-      String(tunnel.destination_port ?? ""),
-    ]
-      .join(" ")
-      .toLowerCase();
-
-  const tunnelNameText = (tunnel) =>
-    typeof tunnel.name === "string" && tunnel.name.trim().length > 0
-      ? tunnel.name.trim()
-      : "(unnamed)";
-
-  const tunnelProtocolText = (tunnel) =>
-    typeof tunnel.protocol === "string" && tunnel.protocol.trim().length > 0
-      ? tunnel.protocol.trim()
-      : "unknown";
-
-  const tunnelIdText = (tunnel) =>
-    typeof tunnel.id === "string" ? tunnel.id.trim() : "";
-
-  const tunnelRouteText = (tunnel) => {
-    const protocol = tunnelProtocolText(tunnel).toUpperCase();
-    const destinationPort =
-      Number.isInteger(tunnel.destination_port) && tunnel.destination_port > 0
-        ? tunnel.destination_port
-        : "N/A";
-    return `${protocol} -> ${destinationPort}`;
+  const setSessionOwner = (ownerId) => {
+    if (!sessionOwnerEl) return;
+    const normalizedOwnerId = sanitizeUiText(ownerId, 96);
+    if (!normalizedOwnerId) {
+      sessionOwnerEl.textContent = "User: anonymous";
+      return;
+    }
+    sessionOwnerEl.textContent = `User: ${normalizedOwnerId}`;
   };
 
-  const compactTunnelIdText = (tunnelId) => {
-    if (tunnelId.length <= 14) return tunnelId;
-    return `${tunnelId.slice(0, 5)}...${tunnelId.slice(-4)}`;
+  const setLogoutEnabled = (enabled) => {
+    if (!sessionLogoutEl) return;
+    sessionLogoutEl.disabled = !enabled;
   };
 
-  const statusForTunnel = (tunnel) => {
-    const hasTunnelId = tunnelIdText(tunnel).length > 0;
-    const hasRoute =
-      Number.isInteger(tunnel.destination_port) && tunnel.destination_port > 0;
-    if (hasTunnelId && hasRoute) {
-      return { kind: "online", icon: "✓", label: "Online" };
+  const pruneRecentErrorToasts = () => {
+    const now = Date.now();
+    for (const [key, timestamp] of recentErrorToastAt.entries()) {
+      if (now - timestamp > ERROR_TOAST_DEDUPE_WINDOW_MS) {
+        recentErrorToastAt.delete(key);
+      }
     }
-    return { kind: "error", icon: "!", label: "Error" };
   };
 
-  const tunnelPublicUrl = (tunnel) => {
-    const tunnelId = tunnelIdText(tunnel);
-    if (!tunnelId) return "";
-    const protocol = tunnelProtocolText(tunnel).toLowerCase();
-    if (protocol === "http") {
-      return `https://${tunnelId}.${DEFAULT_PUBLIC_TUNNEL_DOMAIN}`;
+  const shouldShowErrorToast = (dedupeKey) => {
+    if (!dedupeKey) return true;
+    pruneRecentErrorToasts();
+    const now = Date.now();
+    const previous = recentErrorToastAt.get(dedupeKey);
+    if (typeof previous === "number" && now - previous < ERROR_TOAST_DEDUPE_WINDOW_MS) {
+      return false;
     }
-    if (protocol === "tcp") {
-      return `tcp://${tunnelId}.${DEFAULT_PUBLIC_TUNNEL_DOMAIN}`;
-    }
-    return "";
+    recentErrorToastAt.set(dedupeKey, now);
+    return true;
   };
 
   const fallbackCopyText = (value) => {
@@ -242,6 +404,604 @@ if (!root) {
       }
     }
     return fallbackCopyText(text);
+  };
+
+  const removeToast = (toastId) => {
+    if (!toastRegionEl) return;
+    const toast = toastRegionEl.querySelector(`[data-toast-id="${toastId}"]`);
+    if (toast?.parentElement) {
+      toast.parentElement.removeChild(toast);
+    }
+  };
+
+  const createToast = ({
+    type,
+    message,
+    code = "",
+    help = "",
+    autoDismissMs = 0,
+    dedupeKey = "",
+  }) => {
+    if (!toastRegionEl) return;
+    if (type === "error" && !shouldShowErrorToast(dedupeKey)) return;
+    const safeMessage =
+      sanitizeUiText(message, 280) || (type === "error" ? "Unexpected error." : "Done.");
+    const safeCode = sanitizeErrorCode(code);
+    const safeHelp = sanitizeUiText(help, 280);
+
+    toastSequence += 1;
+    const toastId = `toast-${toastSequence}`;
+    const toastEl = document.createElement("div");
+    toastEl.className = `toast toast--${type}`;
+    toastEl.setAttribute("data-toast-id", toastId);
+    toastEl.setAttribute("role", type === "error" ? "alert" : "status");
+
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "toast__body";
+    const messageEl = document.createElement("p");
+    messageEl.className = "toast__message";
+    messageEl.textContent = safeMessage;
+    bodyEl.appendChild(messageEl);
+
+    if (type === "error" && safeCode) {
+      const metaEl = document.createElement("div");
+      metaEl.className = "toast__meta";
+      const codeEl = document.createElement("code");
+      codeEl.className = "toast__code";
+      codeEl.textContent = safeCode;
+      const copyCodeEl = document.createElement("button");
+      copyCodeEl.type = "button";
+      copyCodeEl.className = "toast__copy-code";
+      copyCodeEl.textContent = "Copy code";
+      copyCodeEl.addEventListener("click", async () => {
+        const copied = await copyText(safeCode);
+        copyCodeEl.textContent = copied ? "Copied" : "Copy failed";
+        window.setTimeout(() => {
+          copyCodeEl.textContent = "Copy code";
+        }, 1000);
+      });
+      metaEl.appendChild(codeEl);
+      metaEl.appendChild(copyCodeEl);
+      bodyEl.appendChild(metaEl);
+    }
+
+    if (type === "error" && safeHelp) {
+      const helpEl = document.createElement("p");
+      helpEl.className = "toast__help";
+      helpEl.textContent = safeHelp;
+      bodyEl.appendChild(helpEl);
+    }
+
+    const closeEl = document.createElement("button");
+    closeEl.type = "button";
+    closeEl.className = "toast__close";
+    closeEl.setAttribute("aria-label", "Dismiss notification");
+    closeEl.textContent = "×";
+    closeEl.addEventListener("click", () => {
+      removeToast(toastId);
+    });
+
+    toastEl.appendChild(bodyEl);
+    toastEl.appendChild(closeEl);
+    toastRegionEl.prepend(toastEl);
+
+    if (autoDismissMs > 0) {
+      window.setTimeout(() => {
+        removeToast(toastId);
+      }, autoDismissMs);
+    }
+  };
+
+  const showSuccessToast = (message) => {
+    createToast({
+      type: "success",
+      message,
+      autoDismissMs: SUCCESS_TOAST_DISMISS_MS,
+    });
+  };
+
+  const showErrorToast = ({ message, code, help, dedupeKey }) => {
+    createToast({
+      type: "error",
+      message,
+      code,
+      help,
+      dedupeKey,
+    });
+  };
+
+  const parseControlErrorResponse = async (response, fallbackMessage) => {
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (_error) {
+      // Keep default fallback error mapping when response body is not JSON.
+    }
+    return mapControlErrorEnvelope({
+      status: response.status,
+      fallbackMessage,
+      payload,
+    });
+  };
+
+  const focusableElements = (container) => {
+    if (!(container instanceof HTMLElement)) return [];
+    const candidates = container.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    return [...candidates].filter((element) => {
+      if (!(element instanceof HTMLElement)) return false;
+      if (element.hasAttribute("hidden")) return false;
+      return element.getClientRects().length > 0;
+    });
+  };
+
+  const trapFocusInContainer = (container, event) => {
+    if (!(container instanceof HTMLElement)) return false;
+    if (event.key !== "Tab") return false;
+    const focusables = focusableElements(container);
+    if (focusables.length === 0) {
+      event.preventDefault();
+      return true;
+    }
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    const activeInside = active instanceof Node && container.contains(active);
+
+    if (event.shiftKey) {
+      if (!activeInside || active === first) {
+        event.preventDefault();
+        last.focus();
+        return true;
+      }
+      return false;
+    }
+
+    if (!activeInside || active === last) {
+      event.preventDefault();
+      first.focus();
+      return true;
+    }
+    return false;
+  };
+
+  const generateIdempotencyKey = (prefix) => {
+    const safePrefix = String(prefix || "ui-action").trim() || "ui-action";
+    if (globalThis.crypto?.randomUUID) {
+      return `${safePrefix}-${globalThis.crypto.randomUUID()}`;
+    }
+    return `${safePrefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  };
+
+  const createDrawerOpen = () => Boolean(createDrawerEl && !createDrawerEl.hidden);
+  const deleteModalOpen = () => Boolean(deleteModalEl && !deleteModalEl.hidden);
+
+  const syncBodyOverlayState = () => {
+    const shouldLock = createDrawerOpen() || deleteModalOpen();
+    document.body.classList.toggle("modal-open", shouldLock);
+  };
+
+  const createProtocolValue = () => {
+    if (createProtocolTcpEl?.checked) return "tcp";
+    return "http";
+  };
+
+  const setCreateFieldError = (field, message) => {
+    const errorMap = {
+      name: createNameErrorEl,
+      destination_port: createPortErrorEl,
+      tunnel_id: createTunnelIdErrorEl,
+    };
+    const errorEl = errorMap[field];
+    if (!errorEl) return;
+    const text = sanitizeUiText(message, 180);
+    errorEl.textContent = text;
+    errorEl.hidden = text.length === 0;
+  };
+
+  const normalizedCreateFormValues = () => {
+    const rawName = String(createNameInputEl?.value || "");
+    const rawPort = String(createPortInputEl?.value || "");
+    const rawTunnelId = String(createTunnelIdInputEl?.value || "");
+    const destinationPort = Number.parseInt(rawPort, 10);
+    return {
+      name_trimmed: rawName.trim(),
+      name: rawName.trim().toLowerCase(),
+      protocol: createProtocolValue(),
+      destination_port: destinationPort,
+      destination_port_raw: rawPort,
+      tunnel_id: rawTunnelId.trim().toLowerCase(),
+    };
+  };
+
+  const createValidationErrors = () => {
+    return createTunnelValidationErrors(normalizedCreateFormValues());
+  };
+
+  const createFormValid = () => {
+    const errors = createValidationErrors();
+    return !errors.name && !errors.destination_port && !errors.tunnel_id;
+  };
+
+  const syncCreateSubmitState = () => {
+    if (!createSubmitEl) return;
+    createSubmitEl.disabled = !createFormValid() || createFlowInFlight;
+  };
+
+  const renderCreateValidation = ({ forceAll = false } = {}) => {
+    const errors = createValidationErrors();
+    const shouldShowName = forceAll || createTouchedFields.name;
+    const shouldShowPort = forceAll || createTouchedFields.destination_port;
+    const shouldShowTunnelId = forceAll || createTouchedFields.tunnel_id;
+    setCreateFieldError("name", shouldShowName ? errors.name : "");
+    setCreateFieldError("destination_port", shouldShowPort ? errors.destination_port : "");
+    setCreateFieldError("tunnel_id", shouldShowTunnelId ? errors.tunnel_id : "");
+    syncCreateSubmitState();
+    return errors;
+  };
+
+  const resetCreateForm = () => {
+    if (createFormEl) {
+      createFormEl.reset();
+    }
+    if (createProtocolHttpEl) {
+      createProtocolHttpEl.checked = true;
+    }
+    if (createAdvancedEl) {
+      createAdvancedEl.open = false;
+    }
+    createTouchedFields.name = false;
+    createTouchedFields.destination_port = false;
+    createTouchedFields.tunnel_id = false;
+    createFlowInFlight = false;
+    if (createSubmitEl) {
+      createSubmitEl.textContent = "Create Tunnel";
+    }
+    if (createCancelEl) {
+      createCancelEl.disabled = false;
+    }
+    if (createDrawerCloseEl) {
+      createDrawerCloseEl.disabled = false;
+    }
+    setCreateFieldError("name", "");
+    setCreateFieldError("destination_port", "");
+    setCreateFieldError("tunnel_id", "");
+    syncCreateSubmitState();
+  };
+
+  const openCreateDrawer = () => {
+    if (!createDrawerEl) return;
+    if (deleteModalOpen()) return;
+    resetCreateForm();
+    createDrawerEl.hidden = false;
+    syncBodyOverlayState();
+    window.requestAnimationFrame(() => {
+      createNameInputEl?.focus();
+    });
+  };
+
+  const closeCreateDrawer = ({ restoreFocus = true } = {}) => {
+    if (!createDrawerEl || createFlowInFlight) return;
+    createDrawerEl.hidden = true;
+    resetCreateForm();
+    syncBodyOverlayState();
+    if (restoreFocus && createTriggerEl instanceof HTMLElement) {
+      createTriggerEl.focus();
+    }
+    createTriggerEl = null;
+  };
+
+  const performCreateTunnel = async () => {
+    if (createFlowInFlight) return;
+    const errors = renderCreateValidation({ forceAll: true });
+    if (errors.name || errors.destination_port || errors.tunnel_id) return;
+
+    const values = normalizedCreateFormValues();
+    const payload = {
+      name: values.name,
+      protocol: values.protocol,
+      destination_port: values.destination_port,
+    };
+    if (values.tunnel_id) {
+      payload.tunnel_id = values.tunnel_id;
+    }
+
+    createFlowInFlight = true;
+    if (createSubmitEl) {
+      createSubmitEl.textContent = "Creating...";
+    }
+    if (createCancelEl) {
+      createCancelEl.disabled = true;
+    }
+    if (createDrawerCloseEl) {
+      createDrawerCloseEl.disabled = true;
+    }
+    syncCreateSubmitState();
+
+    const headers = {
+      "Content-Type": "application/json",
+      "Idempotency-Key": generateIdempotencyKey(CREATE_IDEMPOTENCY_PREFIX),
+    };
+    if (sessionCsrfToken) {
+      headers[UI_SESSION_CSRF_HEADER] = sessionCsrfToken;
+    }
+
+    try {
+      const response = await fetch(TUNNELS_ROUTE, {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const error = await parseControlErrorResponse(response, "Create tunnel failed");
+        showErrorToast({
+          ...error,
+          dedupeKey: `create-tunnel:${error.code}`,
+        });
+        return;
+      }
+
+      let createdName = payload.name;
+      try {
+        const responsePayload = await response.json();
+        const serverTunnelName = responsePayload?.tunnel?.name;
+        if (typeof serverTunnelName === "string" && serverTunnelName.trim()) {
+          createdName = serverTunnelName.trim();
+        }
+      } catch (_error) {
+        // No-op when server returns empty body or non-JSON.
+      }
+      showSuccessToast(`Created tunnel ${createdName}`);
+      createFlowInFlight = false;
+      closeCreateDrawer();
+      await loadTunnels();
+      return;
+    } catch (_error) {
+      showErrorToast({
+        message: "Create tunnel failed (network error)",
+        code: "CONTROL_NETWORK_ERROR",
+        help: "Check connectivity to the edge adapter and retry.",
+        dedupeKey: "create-tunnel:network",
+      });
+    } finally {
+      if (createDrawerOpen()) {
+        createFlowInFlight = false;
+        if (createSubmitEl) {
+          createSubmitEl.textContent = "Create Tunnel";
+        }
+        if (createCancelEl) {
+          createCancelEl.disabled = false;
+        }
+        if (createDrawerCloseEl) {
+          createDrawerCloseEl.disabled = false;
+        }
+        syncCreateSubmitState();
+      }
+    }
+  };
+
+  const expectedDeleteName = () => {
+    if (!deleteTarget) return "";
+    return String(deleteTarget.tunnel_name || "").trim();
+  };
+
+  const deleteConfirmationMatches = () => {
+    if (!deleteTarget || !deleteModalConfirmInputEl) return false;
+    return deleteModalConfirmInputEl.value === expectedDeleteName();
+  };
+
+  const syncDeleteConfirmState = () => {
+    if (!deleteModalConfirmEl) return;
+    deleteModalConfirmEl.disabled = !deleteConfirmationMatches() || deleteFlowInFlight;
+  };
+
+  const closeDeleteModal = ({ restoreFocus = true } = {}) => {
+    if (!deleteModalEl || deleteFlowInFlight) return;
+    deleteModalEl.hidden = true;
+    syncBodyOverlayState();
+    deleteTarget = null;
+    if (deleteModalConfirmInputEl) {
+      deleteModalConfirmInputEl.value = "";
+    }
+    syncDeleteConfirmState();
+    if (restoreFocus && deleteTriggerEl instanceof HTMLElement) {
+      deleteTriggerEl.focus();
+    }
+    deleteTriggerEl = null;
+  };
+
+  const openDeleteModal = (payload) => {
+    const tunnelId = String(payload?.tunnel_id || "").trim();
+    if (!tunnelId || !deleteModalEl) return;
+
+    const tunnelName = sanitizeUiText(payload?.tunnel_name, 96) || "(unnamed)";
+    const route = sanitizeUiText(payload?.route, 96) || "unknown route";
+    deleteTarget = {
+      tunnel_id: tunnelId,
+      tunnel_name: tunnelName,
+      route,
+    };
+
+    if (deleteModalTitleEl) {
+      deleteModalTitleEl.textContent = `Delete tunnel ${tunnelName}?`;
+    }
+    if (deleteModalImpactEl) {
+      deleteModalImpactEl.textContent = `Impact: ${route}. Live connections will drop immediately.`;
+    }
+    if (deleteModalConfirmNameEl) {
+      deleteModalConfirmNameEl.textContent = tunnelName;
+    }
+    if (deleteModalConfirmInputEl) {
+      deleteModalConfirmInputEl.value = "";
+    }
+    deleteFlowInFlight = false;
+    if (deleteModalConfirmEl) {
+      deleteModalConfirmEl.textContent = "Delete tunnel";
+    }
+    syncDeleteConfirmState();
+    deleteModalEl.hidden = false;
+    syncBodyOverlayState();
+    if (deleteModalConfirmInputEl) {
+      deleteModalConfirmInputEl.focus();
+    }
+  };
+
+  const performDeleteTunnel = async () => {
+    if (!deleteTarget || deleteFlowInFlight || !deleteConfirmationMatches()) return;
+
+    deleteFlowInFlight = true;
+    if (deleteModalConfirmEl) {
+      deleteModalConfirmEl.textContent = "Deleting...";
+    }
+    if (deleteModalCancelEl) {
+      deleteModalCancelEl.disabled = true;
+    }
+    if (deleteModalCloseEl) {
+      deleteModalCloseEl.disabled = true;
+    }
+    syncDeleteConfirmState();
+
+    const headers = {
+      "Idempotency-Key": generateIdempotencyKey(DELETE_IDEMPOTENCY_PREFIX),
+    };
+    if (sessionCsrfToken) {
+      headers[UI_SESSION_CSRF_HEADER] = sessionCsrfToken;
+    }
+
+    try {
+      const response = await fetch(
+        `${TUNNELS_ROUTE}/${encodeURIComponent(deleteTarget.tunnel_id)}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+          headers,
+        }
+      );
+      if (!response.ok) {
+        const error = await parseControlErrorResponse(response, "Delete tunnel failed");
+        showErrorToast({
+          ...error,
+          dedupeKey: `delete-tunnel:${deleteTarget.tunnel_id}:${error.code}`,
+        });
+        return;
+      }
+
+      showSuccessToast(`Deleted tunnel ${deleteTarget.tunnel_name}`);
+      deleteFlowInFlight = false;
+      if (deleteModalCancelEl) {
+        deleteModalCancelEl.disabled = false;
+      }
+      if (deleteModalCloseEl) {
+        deleteModalCloseEl.disabled = false;
+      }
+      closeDeleteModal();
+      await loadTunnels();
+      return;
+    } catch (_error) {
+      showErrorToast({
+        message: "Delete tunnel failed (network error)",
+        code: "CONTROL_NETWORK_ERROR",
+        help: "Check connectivity to the edge adapter and retry delete.",
+        dedupeKey: `delete-tunnel:${deleteTarget.tunnel_id}:network`,
+      });
+    } finally {
+      if (deleteModalOpen()) {
+        deleteFlowInFlight = false;
+        if (deleteModalConfirmEl) {
+          deleteModalConfirmEl.textContent = "Delete tunnel";
+        }
+        if (deleteModalCancelEl) {
+          deleteModalCancelEl.disabled = false;
+        }
+        if (deleteModalCloseEl) {
+          deleteModalCloseEl.disabled = false;
+        }
+        syncDeleteConfirmState();
+      }
+    }
+  };
+
+  const normalizeFilterQuery = (value) =>
+    String(value || "")
+      .trim()
+      .toLowerCase();
+
+  const normalizeSortKey = (value) => {
+    const sortKey = String(value || "").trim().toLowerCase();
+    if (
+      sortKey === "name-desc" ||
+      sortKey === "protocol-asc" ||
+      sortKey === "protocol-desc"
+    ) {
+      return sortKey;
+    }
+    return "name-asc";
+  };
+
+  const tunnelFilterText = (tunnel) =>
+    [
+      typeof tunnel.name === "string" ? tunnel.name : "",
+      typeof tunnel.id === "string" ? tunnel.id : "",
+      typeof tunnel.protocol === "string" ? tunnel.protocol : "",
+      String(tunnel.destination_port ?? ""),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+  const tunnelNameText = (tunnel) =>
+    typeof tunnel.name === "string" && sanitizeUiText(tunnel.name, 96).length > 0
+      ? sanitizeUiText(tunnel.name, 96)
+      : "(unnamed)";
+
+  const tunnelProtocolText = (tunnel) => {
+    const protocol = sanitizeUiText(tunnel?.protocol, 12).toLowerCase();
+    if (protocol === "http" || protocol === "tcp") {
+      return protocol;
+    }
+    return "unknown";
+  };
+
+  const tunnelIdText = (tunnel) => sanitizeUiText(tunnel?.id, 128);
+
+  const tunnelRouteText = (tunnel) => {
+    const protocol = tunnelProtocolText(tunnel).toUpperCase();
+    const destinationPort =
+      Number.isInteger(tunnel.destination_port) && tunnel.destination_port > 0
+        ? tunnel.destination_port
+        : "N/A";
+    return `${protocol} -> ${destinationPort}`;
+  };
+
+  const compactTunnelIdText = (tunnelId) => {
+    if (tunnelId.length <= 14) return tunnelId;
+    return `${tunnelId.slice(0, 5)}...${tunnelId.slice(-4)}`;
+  };
+
+  const statusForTunnel = (tunnel) => {
+    const hasTunnelId = tunnelIdText(tunnel).length > 0;
+    const hasRoute =
+      Number.isInteger(tunnel.destination_port) && tunnel.destination_port > 0;
+    if (hasTunnelId && hasRoute) {
+      return { kind: "online", icon: "✓", label: "Online" };
+    }
+    return { kind: "error", icon: "⚠", label: "Error" };
+  };
+
+  const tunnelPublicUrl = (tunnel) => {
+    const tunnelId = tunnelIdText(tunnel).toLowerCase();
+    if (!tunnelId) return "";
+    if (!/^[a-z0-9-]{3,63}$/.test(tunnelId)) return "";
+    const protocol = tunnelProtocolText(tunnel).toLowerCase();
+    if (protocol === "http") {
+      return `https://${tunnelId}.${DEFAULT_PUBLIC_TUNNEL_DOMAIN}`;
+    }
+    if (protocol === "tcp") {
+      return `tcp://${tunnelId}.${DEFAULT_PUBLIC_TUNNEL_DOMAIN}`;
+    }
+    return "";
   };
 
   const flashCopyButton = (button, success) => {
@@ -383,6 +1143,7 @@ if (!root) {
       statusCell.className = "tunnel-row__status";
       const statusEl = document.createElement("span");
       statusEl.className = "tunnel-status";
+      statusEl.setAttribute("role", "img");
       const statusIconEl = document.createElement("span");
       statusIconEl.className = "tunnel-status__icon";
       statusIconEl.setAttribute("aria-hidden", "true");
@@ -499,6 +1260,7 @@ if (!root) {
       }
       if (statusEl) {
         statusEl.className = `tunnel-status tunnel-status--${tunnelStatus.kind}`;
+        statusEl.setAttribute("aria-label", `Status ${tunnelStatus.label}`);
       }
       if (statusIconEl) {
         statusIconEl.textContent = tunnelStatus.icon;
@@ -595,6 +1357,73 @@ if (!root) {
     }, MANUAL_REFRESH_DEBOUNCE_MS);
   };
 
+  const loadSession = async () => {
+    if (sessionLoadInFlight) return;
+    sessionLoadInFlight = true;
+    try {
+      const response = await fetch(UI_SESSION_WHOAMI_ROUTE, {
+        method: "GET",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        sessionCsrfToken = "";
+        setSessionOwner("");
+        setLogoutEnabled(false);
+        return;
+      }
+      const payload = await response.json();
+      const ownerId = payload?.owner_id;
+      const csrfToken = payload?.csrf_token;
+      sessionCsrfToken = typeof csrfToken === "string" ? csrfToken : "";
+      setSessionOwner(typeof ownerId === "string" ? ownerId : "");
+      setLogoutEnabled(sessionCsrfToken.length > 0);
+    } catch (_error) {
+      sessionCsrfToken = "";
+      setSessionOwner("");
+      setLogoutEnabled(false);
+    } finally {
+      sessionLoadInFlight = false;
+    }
+  };
+
+  const logoutSession = async () => {
+    if (logoutInFlight) return;
+    logoutInFlight = true;
+    setLogoutEnabled(false);
+    try {
+      const headers = {};
+      if (sessionCsrfToken) {
+        headers[UI_SESSION_CSRF_HEADER] = sessionCsrfToken;
+      }
+      const response = await fetch(UI_SESSION_LOGOUT_ROUTE, {
+        method: "POST",
+        credentials: "include",
+        headers,
+      });
+      if (!response.ok) {
+        const error = await parseControlErrorResponse(response, "Logout failed");
+        showErrorToast({
+          ...error,
+          dedupeKey: `session-logout:${error.code}`,
+        });
+      } else {
+        showSuccessToast("Logged out");
+      }
+    } catch (_error) {
+      showErrorToast({
+        message: "Logout failed (network error)",
+        code: "CONTROL_NETWORK_ERROR",
+        help: "Check network connectivity and retry logout.",
+        dedupeKey: "session-logout:network",
+      });
+    } finally {
+      sessionCsrfToken = "";
+      setSessionOwner("");
+      await loadSession();
+      logoutInFlight = false;
+    }
+  };
+
   const loadTunnels = async () => {
     if (loadInFlight) return;
     loadInFlight = true;
@@ -608,11 +1437,16 @@ if (!root) {
         credentials: "include",
       });
       if (!response.ok) {
+        const error = await parseControlErrorResponse(response, "Tunnel list unavailable");
+        showErrorToast({
+          ...error,
+          dedupeKey: `tunnel-list:${error.code}`,
+        });
         if (initialLoadPending) {
           initialLoadPending = false;
           clearSkeletonRows();
         }
-        setSummary(`Tunnel list unavailable (${response.status})`);
+        setSummary(error.message);
         return;
       }
 
@@ -625,6 +1459,12 @@ if (!root) {
       renderTunnels();
       setLastUpdated(new Date());
     } catch (_error) {
+      showErrorToast({
+        message: "Tunnel list unavailable (network error)",
+        code: "CONTROL_NETWORK_ERROR",
+        help: "Check connectivity to the edge adapter and retry.",
+        dedupeKey: "tunnel-list:network",
+      });
       if (initialLoadPending) {
         initialLoadPending = false;
         clearSkeletonRows();
@@ -649,12 +1489,14 @@ if (!root) {
   };
 
   if (autoRefreshToggleEl) {
+    setAutoRefreshState(autoRefreshToggleEl.checked);
     autoRefreshToggleEl.addEventListener("change", () => {
       if (autoRefreshToggleEl.checked) {
         startPolling();
       } else {
         stopPolling();
       }
+      setAutoRefreshState(autoRefreshToggleEl.checked);
     });
   }
 
@@ -692,7 +1534,165 @@ if (!root) {
     });
   }
 
+  if (sessionLogoutEl) {
+    sessionLogoutEl.addEventListener("click", () => {
+      logoutSession();
+    });
+  }
+
+  if (createNameInputEl) {
+    createNameInputEl.addEventListener("blur", () => {
+      createTouchedFields.name = true;
+      renderCreateValidation();
+    });
+    createNameInputEl.addEventListener("input", () => {
+      if (createTouchedFields.name) {
+        renderCreateValidation();
+      } else {
+        syncCreateSubmitState();
+      }
+    });
+  }
+
+  if (createPortInputEl) {
+    createPortInputEl.addEventListener("blur", () => {
+      createTouchedFields.destination_port = true;
+      renderCreateValidation();
+    });
+    createPortInputEl.addEventListener("input", () => {
+      if (createTouchedFields.destination_port) {
+        renderCreateValidation();
+      } else {
+        syncCreateSubmitState();
+      }
+    });
+  }
+
+  if (createTunnelIdInputEl) {
+    createTunnelIdInputEl.addEventListener("blur", () => {
+      createTouchedFields.tunnel_id = true;
+      renderCreateValidation();
+    });
+    createTunnelIdInputEl.addEventListener("input", () => {
+      if (createTouchedFields.tunnel_id) {
+        renderCreateValidation();
+      } else {
+        syncCreateSubmitState();
+      }
+    });
+  }
+
+  if (createProtocolHttpEl) {
+    createProtocolHttpEl.addEventListener("change", () => {
+      syncCreateSubmitState();
+    });
+  }
+
+  if (createProtocolTcpEl) {
+    createProtocolTcpEl.addEventListener("change", () => {
+      syncCreateSubmitState();
+    });
+  }
+
+  if (createFormEl) {
+    createFormEl.addEventListener("submit", (event) => {
+      event.preventDefault();
+      performCreateTunnel();
+    });
+  }
+
+  if (createCancelEl) {
+    createCancelEl.addEventListener("click", () => {
+      closeCreateDrawer();
+    });
+  }
+
+  if (createDrawerCloseEl) {
+    createDrawerCloseEl.addEventListener("click", () => {
+      closeCreateDrawer();
+    });
+  }
+
+  if (createDrawerBackdropEl) {
+    createDrawerBackdropEl.addEventListener("click", () => {
+      closeCreateDrawer();
+    });
+  }
+
+  if (deleteModalConfirmInputEl) {
+    deleteModalConfirmInputEl.addEventListener("input", () => {
+      syncDeleteConfirmState();
+    });
+    deleteModalConfirmInputEl.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      performDeleteTunnel();
+    });
+  }
+
+  if (deleteModalConfirmEl) {
+    deleteModalConfirmEl.addEventListener("click", () => {
+      performDeleteTunnel();
+    });
+  }
+
+  if (deleteModalCancelEl) {
+    deleteModalCancelEl.addEventListener("click", () => {
+      closeDeleteModal();
+    });
+  }
+
+  if (deleteModalCloseEl) {
+    deleteModalCloseEl.addEventListener("click", () => {
+      closeDeleteModal();
+    });
+  }
+
+  if (deleteModalBackdropEl) {
+    deleteModalBackdropEl.addEventListener("click", () => {
+      closeDeleteModal();
+    });
+  }
+
+  window.addEventListener("edge-ui:delete-tunnel-requested", (event) => {
+    if (createDrawerOpen()) {
+      closeCreateDrawer({ restoreFocus: false });
+      if (createDrawerOpen()) return;
+    }
+    const detail = event?.detail;
+    deleteTriggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openDeleteModal(detail);
+  });
+
+  window.addEventListener("edge-ui:create-tunnel-requested", () => {
+    createTriggerEl =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openCreateDrawer();
+  });
+
+  window.addEventListener("keydown", (event) => {
+    if (deleteModalOpen()) {
+      if (trapFocusInContainer(deleteModalPanelEl, event)) return;
+      if (event.key === "Escape") {
+        closeDeleteModal();
+      }
+      return;
+    }
+
+    if (createDrawerOpen()) {
+      if (trapFocusInContainer(createDrawerPanelEl, event)) return;
+      if (event.key === "Escape") {
+        closeCreateDrawer();
+      }
+    }
+  });
+
   setSummary(EDGE_UI_SHELL_MARKER);
+  setSessionOwner("");
+  setLogoutEnabled(false);
+  resetCreateForm();
+  syncDeleteConfirmState();
+  loadSession();
   loadTunnels();
   startPolling();
 }

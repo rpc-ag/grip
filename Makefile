@@ -122,8 +122,8 @@ clippy: ## Run clippy checks.
 test: ## Run default Rust test suite.
 	cargo test
 
-test-e2e: ## Run quickstart e2e integration test.
-	cargo test --test e2e_quickstart -- --nocapture
+test-e2e: ## Run quickstart + Edge UI smoke e2e integration tests.
+	cargo test --test e2e_quickstart --test e2e_edge_ui_smoke -- --nocapture
 
 test-all: ## Run full Rust test matrix.
 	cargo test --all-targets
