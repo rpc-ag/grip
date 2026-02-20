@@ -11,6 +11,6 @@ Scenario:
 
 | profile | max_batch_items | max_batch_delay_ms | iterations | payload_bytes | throughput_ops_per_sec | commit_p95_ms | commit_p99_ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| low-latency-durable | 32 | 2 | 2048 | 256 | 1035804.0 | 0.074 (PASS) | 0.079 (PASS) |
-| balanced-durable | 128 | 8 | 2048 | 256 | 1152639.8 | 0.237 (PASS) | 0.243 (PASS) |
-| throughput-durable | 256 | 16 | 2048 | 256 | 1140708.8 | 0.530 (PASS) | 0.543 (PASS) |
+| low-latency-durable | 32 | 2 | 2048 | 256 | 655342.6 | 0.174 (PASS) | 0.205 (PASS) |
+| balanced-durable | 128 | 8 | 2048 | 256 | 1106852.9 | 0.289 (PASS) | 0.290 (PASS) |
+| throughput-durable | 256 | 16 | 2048 | 256 | 1078793.5 | 0.552 (PASS) | 0.555 (PASS) |

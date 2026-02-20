@@ -116,6 +116,26 @@ sudo systemctl reload caddy || sudo systemctl restart caddy
 sudo systemctl status caddy --no-pager
 ```
 
+### UI Reverse-Proxy and TLS Notes (`/ui`, `/ui/api`)
+
+- Serve the UI and UI API on the same TLS origin as control API (for example `https://grip.example.com`).
+- Keep `/ui` and `/ui/api/*` on the same proxy target as `/v1/*` (`127.0.0.1:8787`).
+- Preserve forwarded proto so secure UI cookie handling can detect HTTPS:
+  - `X-Forwarded-Proto: https`
+- If you intentionally split UI origin, set:
+  - `GRIP_UI_CORS_ALLOW_ORIGINS=https://ui.example.com`
+
+Example Caddy pattern (same-origin UI/API):
+
+```caddyfile
+grip.example.com {
+  reverse_proxy 127.0.0.1:8787 {
+    header_up X-Forwarded-Proto {scheme}
+    header_up X-Forwarded-For {remote_host}
+  }
+}
+```
+
 ## 6. Verify End-to-End
 
 Health and token validation through public base domain:
@@ -123,6 +143,16 @@ Health and token validation through public base domain:
 ```bash
 curl -fsS https://grip.example.com/healthz
 curl -fsS -H "Authorization: Bearer <TOKEN>" https://grip.example.com/v1/tokens/validate
+```
+
+UI shell and UI session endpoints over TLS:
+
+```bash
+curl -fsSI https://grip.example.com/ui
+
+curl -i -sS -X POST \
+  -H "Authorization: Bearer <TOKEN>" \
+  https://grip.example.com/ui/api/session/login
 ```
 
 Create a tunnel with an explicit ULID:

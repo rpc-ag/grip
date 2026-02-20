@@ -36,7 +36,25 @@ curl -sS \
   http://127.0.0.1:8787/v1/tokens/validate
 ```
 
-4. Create, list, and delete a tunnel:
+4. Verify UI exposure and UI auth lifecycle:
+
+```bash
+# UI shell
+curl -sSI http://127.0.0.1:8787/ui
+
+# Login: bearer token -> HttpOnly session cookie + csrf_token in JSON body
+curl -i -sS -X POST \
+  -H "Authorization: Bearer dev-token" \
+  http://127.0.0.1:8787/ui/api/session/login
+```
+
+UI auth notes:
+
+- Browser UI should call `/ui/api/*` only (BFF adapter), not raw `/v1/*` control endpoints.
+- Session is stored in `HttpOnly` cookie (`grip_ui_session`), not `localStorage`.
+- Mutating UI API requests (`POST`/`DELETE`) must include `X-Grip-Csrf-Token`.
+
+5. Create, list, and delete a tunnel:
 
 ```bash
 curl -sS \
@@ -56,7 +74,7 @@ curl -sS -X DELETE \
   http://127.0.0.1:8787/v1/tunnels/<tunnel-id>
 ```
 
-5. Simulate edge-to-local forwarding:
+6. Simulate edge-to-local forwarding:
 
 ```bash
 curl -sS \
@@ -64,7 +82,7 @@ curl -sS \
   http://127.0.0.1:8787/healthz?source=self-host
 ```
 
-6. Stop deployment:
+7. Stop deployment:
 
 ```bash
 docker compose down
@@ -88,6 +106,11 @@ GRIP_SEED_TOKEN=dev-token \
 ```
 
 Use the same health and control API verification commands from Option A.
+
+For native deployment behind a reverse proxy:
+
+- Expose `/ui` and `/ui/api/*` on the same origin as `/v1/*`.
+- Forward `X-Forwarded-Proto` so secure cookie behavior can detect HTTPS.
 
 ## Required environment variables
 

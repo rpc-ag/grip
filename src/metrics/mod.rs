@@ -11,6 +11,7 @@ use crate::metrics::persistence_latency::{PersistenceLatencyError, PersistenceLa
 use crate::metrics::schema::{MetricKey, METRIC_DESCRIPTORS, OBSERVABILITY_SCHEMA_VERSION};
 use axum::http::header;
 use axum::response::IntoResponse;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -236,9 +237,29 @@ static LATENCY_ATTRIBUTION_PIPELINE: OnceLock<
 static PERSISTENCE_LATENCY_PIPELINE: OnceLock<
     Result<Mutex<PersistenceLatencyPipeline>, PersistenceLatencyError>,
 > = OnceLock::new();
+static UI_REQUESTS_TOTAL: OnceLock<Mutex<BTreeMap<(String, u16), u64>>> = OnceLock::new();
+static UI_ACTIONS_TOTAL: OnceLock<Mutex<BTreeMap<(String, u16), u64>>> = OnceLock::new();
 
 pub fn runtime_metrics() -> &'static RuntimeMetrics {
     RUNTIME_METRICS.get_or_init(RuntimeMetrics::default)
+}
+
+pub fn record_ui_request_metric(route: &str, status: u16) {
+    let counters = ui_requests_total_state();
+    let mut guard = match counters.lock() {
+        Ok(value) => value,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    *guard.entry((route.to_string(), status)).or_insert(0) += 1;
+}
+
+pub fn record_ui_action_metric(action: &str, status: u16) {
+    let counters = ui_actions_total_state();
+    let mut guard = match counters.lock() {
+        Ok(value) => value,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    *guard.entry((action.to_string(), status)).or_insert(0) += 1;
 }
 
 pub fn record_latency_attribution_sample(
@@ -306,6 +327,13 @@ pub async fn metrics_handler() -> impl IntoResponse {
         }
         payload.push_str(&persistence_latency_metrics);
     }
+    let ui_metrics = render_ui_metrics();
+    if !ui_metrics.is_empty() {
+        if !payload.ends_with('\n') {
+            payload.push('\n');
+        }
+        payload.push_str(&ui_metrics);
+    }
 
     (
         [(
@@ -356,6 +384,63 @@ fn render_persistence_latency_metrics() -> String {
         }
         Err(error) => format!("# grip_persistence_latency_init_error {error}\n"),
     }
+}
+
+fn ui_requests_total_state() -> &'static Mutex<BTreeMap<(String, u16), u64>> {
+    UI_REQUESTS_TOTAL.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+fn ui_actions_total_state() -> &'static Mutex<BTreeMap<(String, u16), u64>> {
+    UI_ACTIONS_TOTAL.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+fn render_ui_metrics() -> String {
+    let requests_snapshot = {
+        let counters = ui_requests_total_state();
+        let guard = match counters.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.clone()
+    };
+    let actions_snapshot = {
+        let counters = ui_actions_total_state();
+        let guard = match counters.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.clone()
+    };
+
+    let mut output = String::new();
+    output.push_str("# HELP ui_requests_total Total UI API requests by route and status.\n");
+    output.push_str("# TYPE ui_requests_total counter\n");
+    for ((route, status), count) in requests_snapshot {
+        output.push_str("ui_requests_total{route=\"");
+        output.push_str(&prometheus_label_escape(&route));
+        output.push_str("\",status=\"");
+        output.push_str(&status.to_string());
+        output.push_str("\"} ");
+        output.push_str(&count.to_string());
+        output.push('\n');
+    }
+    output.push_str("# HELP ui_actions_total Total UI actions by action and status.\n");
+    output.push_str("# TYPE ui_actions_total counter\n");
+    for ((action, status), count) in actions_snapshot {
+        output.push_str("ui_actions_total{action=\"");
+        output.push_str(&prometheus_label_escape(&action));
+        output.push_str("\",status=\"");
+        output.push_str(&status.to_string());
+        output.push_str("\"} ");
+        output.push_str(&count.to_string());
+        output.push('\n');
+    }
+
+    output
+}
+
+fn prometheus_label_escape(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 fn duration_to_millis_u64(value: Duration) -> u64 {

@@ -5,9 +5,12 @@ use crate::domain::id::RequestId;
 use crate::endpoint_policy::{
     self, EndpointAuditAction, EndpointAuditEvent, EndpointPolicyError, ExistingEndpoint,
 };
+use crate::metrics::{record_ui_action_metric, record_ui_request_metric};
+use crate::runtime::observability::{emit_structured_log_event, StructuredLogContext};
 use axum::extract::OriginalUri;
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{body::Bytes, Json, Router};
 use miette::Diagnostic;
@@ -15,21 +18,34 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 use ulid::Ulid;
+
+mod ui;
 
 pub const API_VERSION: &str = "v1";
 const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
 const DEFAULT_TUNNEL_FORWARD_HOST: &str = "127.0.0.1";
 const DEFAULT_TUNNEL_BASE_DOMAIN: &str = "grip.local";
+const UI_SESSION_COOKIE_NAME: &str = "grip_ui_session";
+const UI_SESSION_CSRF_HEADER: &str = "X-Grip-Csrf-Token";
+const UI_SESSION_MAX_AGE_SECONDS: u64 = 43_200;
+const UI_API_CORS_ALLOW_METHODS: &str = "GET,POST,DELETE,OPTIONS";
+const UI_API_CORS_ALLOW_HEADERS: &str =
+    "authorization,content-type,idempotency-key,x-grip-csrf-token";
+const UI_API_CORS_ALLOW_CREDENTIALS: &str = "true";
+const OWNER_MUTATION_RATE_LIMIT_WINDOW_SECONDS: u64 = 60;
+const OWNER_CREATE_RATE_LIMIT_MAX: usize = 30;
+const OWNER_DELETE_RATE_LIMIT_MAX: usize = 60;
 
 #[derive(Clone)]
 pub struct ControlApiState {
     store: Arc<Mutex<ControlStore>>,
     tunnel_forward_host: String,
     tunnel_base_domain: String,
+    ui_cors_allowed_origins: Vec<String>,
 }
 
 impl ControlApiState {
@@ -116,11 +132,14 @@ impl ControlApiState {
                 next_request_id: 1,
                 tokens: token_records,
                 tunnels: HashMap::new(),
+                ui_sessions: HashMap::new(),
+                owner_mutation_attempts: HashMap::new(),
                 audit_events: Vec::new(),
                 idempotency: ControlPlaneIdempotencyStore::default(),
             })),
             tunnel_forward_host: tunnel_forward_host.into(),
             tunnel_base_domain: normalize_tunnel_base_domain(tunnel_base_domain.into()),
+            ui_cors_allowed_origins: Vec::new(),
         }
     }
 
@@ -131,10 +150,28 @@ impl ControlApiState {
             .map_err(|_| ControlApiError::StateUnavailable)?;
         Ok(store.audit_events.clone())
     }
+
+    pub fn with_ui_cors_allowed_origins<I, S>(mut self, origins: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.ui_cors_allowed_origins = origins
+            .into_iter()
+            .map(Into::into)
+            .filter_map(normalize_origin)
+            .collect();
+        self
+    }
 }
 
 pub fn router(state: ControlApiState) -> Router {
+    let ui_api = ui_api_router(state.clone());
     Router::new()
+        .nest("/ui/api", ui_api)
+        .route("/ui", axum::routing::get(ui::ui_index))
+        .route("/ui/", axum::routing::get(ui::ui_index))
+        .route("/ui/*path", axum::routing::get(ui::ui_asset_or_index))
         .route(
             "/tunnel/:tunnel_id",
             axum::routing::any(proxy_tunnel_root_request),
@@ -158,6 +195,44 @@ pub fn router(state: ControlApiState) -> Router {
         )
         .fallback(axum::routing::any(proxy_tunnel_subdomain_request))
         .with_state(state)
+}
+
+pub fn ui_adapter_ready() -> bool {
+    ui::ui_adapter_ready()
+}
+
+fn ui_api_router(state: ControlApiState) -> Router<ControlApiState> {
+    Router::new()
+        .route(
+            "/session/login",
+            axum::routing::post(ui_session_login).options(ui_api_preflight),
+        )
+        .route(
+            "/session/logout",
+            axum::routing::post(ui_session_logout).options(ui_api_preflight),
+        )
+        .route(
+            "/session/whoami",
+            axum::routing::get(ui_session_whoami).options(ui_api_preflight),
+        )
+        .route(
+            "/tokens/validate",
+            axum::routing::get(ui_validate_token).options(ui_api_preflight),
+        )
+        .route(
+            "/tunnels",
+            axum::routing::post(ui_create_tunnel)
+                .get(ui_list_tunnels)
+                .options(ui_api_preflight),
+        )
+        .route(
+            "/tunnels/:tunnel_id",
+            axum::routing::delete(ui_delete_tunnel).options(ui_api_preflight),
+        )
+        .layer(middleware::from_fn_with_state(
+            state,
+            ui_api_cors_middleware,
+        ))
 }
 
 #[derive(Debug, Clone)]
@@ -217,6 +292,8 @@ struct ControlStore {
     next_request_id: u64,
     tokens: Vec<TokenRecord>,
     tunnels: HashMap<String, Tunnel>,
+    ui_sessions: HashMap<String, UiSession>,
+    owner_mutation_attempts: HashMap<String, Vec<SystemTime>>,
     audit_events: Vec<EndpointAuditEvent>,
     idempotency: ControlPlaneIdempotencyStore,
 }
@@ -226,6 +303,35 @@ struct TokenRecord {
     owner_id: String,
     token_hash: [u8; 32],
     state: SeedTokenState,
+}
+
+#[derive(Debug, Clone)]
+struct UiSession {
+    owner_id: String,
+    csrf_token: String,
+    expires_at: SystemTime,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum OwnerMutationAction {
+    CreateTunnel,
+    DeleteTunnel,
+}
+
+impl OwnerMutationAction {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::CreateTunnel => "create_tunnel",
+            Self::DeleteTunnel => "delete_tunnel",
+        }
+    }
+
+    fn limit(self) -> usize {
+        match self {
+            Self::CreateTunnel => OWNER_CREATE_RATE_LIMIT_MAX,
+            Self::DeleteTunnel => OWNER_DELETE_RATE_LIMIT_MAX,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -272,6 +378,13 @@ pub struct ValidateTokenResponse {
     pub owner_id: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct UiSessionResponse {
+    pub api_version: &'static str,
+    pub owner_id: String,
+    pub csrf_token: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ControlApiErrorEnvelope {
     pub api_version: &'static str,
@@ -311,6 +424,36 @@ pub enum ControlApiError {
         help("Refresh the token and retry.")
     )]
     TokenExpired,
+    #[error("ui session cookie is missing")]
+    #[diagnostic(
+        code(grip::control_api::session_missing),
+        help("Login at `/ui/api/session/login` and retry with returned cookie.")
+    )]
+    SessionMissing,
+    #[error("ui session is invalid")]
+    #[diagnostic(
+        code(grip::control_api::session_invalid),
+        help("Login again to create a fresh UI session.")
+    )]
+    SessionInvalid,
+    #[error("ui session has expired")]
+    #[diagnostic(
+        code(grip::control_api::session_expired),
+        help("Login again to refresh the UI session.")
+    )]
+    SessionExpired,
+    #[error("csrf token is missing for cookie-authenticated mutating request")]
+    #[diagnostic(
+        code(grip::control_api::csrf_token_missing),
+        help("Provide `X-Grip-Csrf-Token` from session login response.")
+    )]
+    CsrfTokenMissing,
+    #[error("csrf token is invalid")]
+    #[diagnostic(
+        code(grip::control_api::csrf_token_invalid),
+        help("Re-fetch session (`/ui/api/session/whoami`) and retry with current CSRF token.")
+    )]
+    CsrfTokenInvalid,
     #[error("request body validation failed: {0}")]
     #[diagnostic(
         code(grip::control_api::invalid_request),
@@ -375,6 +518,12 @@ pub enum ControlApiError {
         )
     )]
     IdempotencyPayloadConflict,
+    #[error("owner mutation rate limit exceeded")]
+    #[diagnostic(
+        code(grip::control_api::rate_limited),
+        help("Reduce create/delete request rate or retry after a short backoff window.")
+    )]
+    RateLimited,
     #[error("tunnel protocol does not support HTTP proxy forwarding")]
     #[diagnostic(
         code(grip::control_api::tunnel_protocol_unsupported),
@@ -396,6 +545,11 @@ impl ControlApiError {
             Self::TokenInvalid => "CONTROL_TOKEN_INVALID",
             Self::TokenRevoked => "CONTROL_TOKEN_REVOKED",
             Self::TokenExpired => "CONTROL_TOKEN_EXPIRED",
+            Self::SessionMissing => "CONTROL_SESSION_MISSING",
+            Self::SessionInvalid => "CONTROL_SESSION_INVALID",
+            Self::SessionExpired => "CONTROL_SESSION_EXPIRED",
+            Self::CsrfTokenMissing => "CONTROL_CSRF_TOKEN_MISSING",
+            Self::CsrfTokenInvalid => "CONTROL_CSRF_TOKEN_INVALID",
             Self::InvalidRequest(_) => "CONTROL_INVALID_REQUEST",
             Self::EndpointNameInvalid => "CONTROL_ENDPOINT_NAME_INVALID",
             Self::EndpointNameConflict(_) => "CONTROL_ENDPOINT_NAME_CONFLICT",
@@ -406,6 +560,7 @@ impl ControlApiError {
             Self::IdempotencyKeyMissing => "CONTROL_IDEMPOTENCY_KEY_MISSING",
             Self::IdempotencyKeyInvalid => "CONTROL_IDEMPOTENCY_KEY_INVALID",
             Self::IdempotencyPayloadConflict => "CONTROL_IDEMPOTENCY_PAYLOAD_CONFLICT",
+            Self::RateLimited => "CONTROL_RATE_LIMITED",
             Self::TunnelProtocolUnsupported => "CONTROL_TUNNEL_PROTOCOL_UNSUPPORTED",
             Self::TunnelForwardFailed => "CONTROL_TUNNEL_FORWARD_FAILED",
         }
@@ -417,6 +572,17 @@ impl ControlApiError {
             Self::TokenInvalid => "Re-run login and retry with a valid token.",
             Self::TokenRevoked => "Re-authenticate with a non-revoked token.",
             Self::TokenExpired => "Refresh the token and retry.",
+            Self::SessionMissing => {
+                "Login at `/ui/api/session/login` and retry with returned cookie."
+            }
+            Self::SessionInvalid => "Login again to create a fresh UI session.",
+            Self::SessionExpired => "Login again to refresh the UI session.",
+            Self::CsrfTokenMissing => {
+                "Provide `X-Grip-Csrf-Token` from session login response."
+            }
+            Self::CsrfTokenInvalid => {
+                "Re-fetch session (`/ui/api/session/whoami`) and retry with current CSRF token."
+            }
             Self::InvalidRequest(_) => "Fix the invalid request field and retry.",
             Self::EndpointNameInvalid => {
                 "Use lowercase letters, digits, and `-` for endpoint names."
@@ -439,6 +605,9 @@ impl ControlApiError {
             Self::IdempotencyPayloadConflict => {
                 "Use the same normalized payload for the same idempotency key, or generate a new key."
             }
+            Self::RateLimited => {
+                "Reduce create/delete request rate or retry after a short backoff window."
+            }
             Self::TunnelProtocolUnsupported => {
                 "Use an HTTP tunnel and route traffic through `<tunnel-id>.grip.local`."
             }
@@ -450,9 +619,14 @@ impl ControlApiError {
 
     pub fn status_code(&self) -> StatusCode {
         match self {
-            Self::TokenMissing | Self::TokenInvalid | Self::TokenRevoked | Self::TokenExpired => {
-                StatusCode::UNAUTHORIZED
-            }
+            Self::TokenMissing
+            | Self::TokenInvalid
+            | Self::TokenRevoked
+            | Self::TokenExpired
+            | Self::SessionMissing
+            | Self::SessionInvalid
+            | Self::SessionExpired => StatusCode::UNAUTHORIZED,
+            Self::CsrfTokenMissing | Self::CsrfTokenInvalid => StatusCode::FORBIDDEN,
             Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             Self::EndpointNameInvalid => StatusCode::BAD_REQUEST,
             Self::EndpointNameConflict(_) => StatusCode::CONFLICT,
@@ -462,6 +636,7 @@ impl ControlApiError {
             Self::StateUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::IdempotencyKeyMissing | Self::IdempotencyKeyInvalid => StatusCode::BAD_REQUEST,
             Self::IdempotencyPayloadConflict => StatusCode::CONFLICT,
+            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::TunnelProtocolUnsupported => StatusCode::BAD_REQUEST,
             Self::TunnelForwardFailed => StatusCode::BAD_GATEWAY,
         }
@@ -488,12 +663,21 @@ async fn create_tunnel(
     headers: HeaderMap,
     Json(payload): Json<CreateTunnelRequest>,
 ) -> Result<Response, ControlApiError> {
+    let owner_id = authenticate_owner(&state, &headers)?;
+    create_tunnel_for_owner(&state, headers, payload, owner_id)
+}
+
+fn create_tunnel_for_owner(
+    state: &ControlApiState,
+    headers: HeaderMap,
+    payload: CreateTunnelRequest,
+    owner_id: String,
+) -> Result<Response, ControlApiError> {
     if payload.destination_port == 0 {
         return Err(ControlApiError::InvalidRequest("destination_port"));
     }
 
     let idempotency_key = idempotency_key(&headers)?;
-    let owner_id = authenticate_owner(&state, &headers)?;
     let normalized_payload = normalize_create_tunnel_payload(&owner_id, &payload);
     let now = SystemTime::now();
 
@@ -510,6 +694,12 @@ async fn create_tunnel(
     {
         return render_idempotent_response(&replayed.response());
     }
+    enforce_owner_mutation_rate_limit(
+        &mut store,
+        &owner_id,
+        OwnerMutationAction::CreateTunnel,
+        now,
+    )?;
 
     let requested_tunnel_id = normalize_requested_tunnel_id(payload.tunnel_id.as_deref())?;
     if let Some(requested_id) = requested_tunnel_id.as_ref() {
@@ -607,11 +797,54 @@ async fn create_tunnel(
     Ok((status_code, Json(response_payload)).into_response())
 }
 
+async fn ui_create_tunnel(
+    State(state): State<ControlApiState>,
+    mut headers: HeaderMap,
+    Json(payload): Json<CreateTunnelRequest>,
+) -> Result<Response, ControlApiError> {
+    let result = (|| -> Result<Response, ControlApiError> {
+        let owner_id = authenticate_ui_owner(&state, &headers, true)?;
+        let log_headers = headers.clone();
+        ensure_idempotency_key(&mut headers)?;
+        let response = create_tunnel_for_owner(&state, headers, payload, owner_id.clone())?;
+        emit_ui_action_log("ui.tunnel.create", &log_headers, &owner_id);
+        Ok(response)
+    })();
+    let status = status_code_from_response_result(&result);
+    record_ui_request_metric("/ui/api/tunnels", status.as_u16());
+    record_ui_action_metric("ui.tunnel.create", status.as_u16());
+    result
+}
+
+async fn ui_list_tunnels(
+    State(state): State<ControlApiState>,
+    headers: HeaderMap,
+) -> Result<Json<ListTunnelsResponse>, ControlApiError> {
+    let result = (|| -> Result<Json<ListTunnelsResponse>, ControlApiError> {
+        let owner_id = authenticate_ui_owner(&state, &headers, false)?;
+        let log_headers = headers.clone();
+        let response = list_tunnels_for_owner(&state, owner_id.clone())?;
+        emit_ui_action_log("ui.tunnel.list", &log_headers, &owner_id);
+        Ok(response)
+    })();
+    let status = status_code_from_json_result(&result);
+    record_ui_request_metric("/ui/api/tunnels", status.as_u16());
+    record_ui_action_metric("ui.tunnel.list", status.as_u16());
+    result
+}
+
 async fn list_tunnels(
     State(state): State<ControlApiState>,
     headers: HeaderMap,
 ) -> Result<Json<ListTunnelsResponse>, ControlApiError> {
     let owner_id = authenticate_owner(&state, &headers)?;
+    list_tunnels_for_owner(&state, owner_id)
+}
+
+fn list_tunnels_for_owner(
+    state: &ControlApiState,
+    owner_id: String,
+) -> Result<Json<ListTunnelsResponse>, ControlApiError> {
     let store = state
         .store
         .lock()
@@ -635,8 +868,17 @@ async fn delete_tunnel(
     headers: HeaderMap,
     Path(tunnel_id): Path<String>,
 ) -> Result<Response, ControlApiError> {
-    let idempotency_key = idempotency_key(&headers)?;
     let owner_id = authenticate_owner(&state, &headers)?;
+    delete_tunnel_for_owner(&state, headers, tunnel_id, owner_id)
+}
+
+fn delete_tunnel_for_owner(
+    state: &ControlApiState,
+    headers: HeaderMap,
+    tunnel_id: String,
+    owner_id: String,
+) -> Result<Response, ControlApiError> {
+    let idempotency_key = idempotency_key(&headers)?;
     let normalized_payload = normalize_delete_tunnel_payload(&owner_id, &tunnel_id);
     let now = SystemTime::now();
 
@@ -651,8 +893,15 @@ async fn delete_tunnel(
         .replay_or_conflict(request_id, idempotency_key, &normalized_payload, now)
         .map_err(map_idempotency_error)?
     {
+        emit_delete_audit_trail(&headers, &owner_id, &tunnel_id, idempotency_key, "replayed");
         return render_idempotent_response(&replayed.response());
     }
+    enforce_owner_mutation_rate_limit(
+        &mut store,
+        &owner_id,
+        OwnerMutationAction::DeleteTunnel,
+        now,
+    )?;
 
     let existing_owner_and_name = store
         .tunnels
@@ -665,10 +914,17 @@ async fn delete_tunnel(
                 .audit_events
                 .push(EndpointAuditEvent::ownership_mismatch(
                     EndpointAuditAction::Delete,
-                    owner_id,
+                    owner_id.clone(),
                     existing_owner_id,
                     endpoint_name,
                 ));
+            emit_delete_audit_trail(
+                &headers,
+                &owner_id,
+                &tunnel_id,
+                idempotency_key,
+                "owner_mismatch",
+            );
             Err(ControlApiError::OwnerMismatch)
         }
         Some(_) => {
@@ -685,10 +941,189 @@ async fn delete_tunnel(
                     response,
                 )
                 .map_err(map_idempotency_error)?;
+            emit_delete_audit_trail(&headers, &owner_id, &tunnel_id, idempotency_key, "deleted");
             Ok(StatusCode::NO_CONTENT.into_response())
         }
-        None => Err(ControlApiError::TunnelNotFound),
+        None => {
+            emit_delete_audit_trail(
+                &headers,
+                &owner_id,
+                &tunnel_id,
+                idempotency_key,
+                "not_found",
+            );
+            Err(ControlApiError::TunnelNotFound)
+        }
     }
+}
+
+async fn ui_delete_tunnel(
+    State(state): State<ControlApiState>,
+    mut headers: HeaderMap,
+    Path(tunnel_id): Path<String>,
+) -> Result<Response, ControlApiError> {
+    let result = (|| -> Result<Response, ControlApiError> {
+        let owner_id = authenticate_ui_owner(&state, &headers, true)?;
+        let log_headers = headers.clone();
+        ensure_idempotency_key(&mut headers)?;
+        let response = delete_tunnel_for_owner(&state, headers, tunnel_id, owner_id.clone())?;
+        emit_ui_action_log("ui.tunnel.delete", &log_headers, &owner_id);
+        Ok(response)
+    })();
+    let status = status_code_from_response_result(&result);
+    record_ui_request_metric("/ui/api/tunnels/:tunnel_id", status.as_u16());
+    record_ui_action_metric("ui.tunnel.delete", status.as_u16());
+    result
+}
+
+async fn ui_session_login(
+    State(state): State<ControlApiState>,
+    headers: HeaderMap,
+) -> Result<Response, ControlApiError> {
+    let result = (|| -> Result<Response, ControlApiError> {
+        let owner_id = authenticate_owner(&state, &headers)?;
+        let owner_for_log = owner_id.clone();
+        let log_headers = headers.clone();
+        let secure_cookie = should_set_secure_cookie(&headers);
+        let now = SystemTime::now();
+
+        let mut store = state
+            .store
+            .lock()
+            .map_err(|_| ControlApiError::StateUnavailable)?;
+        let (session_id, csrf_token) = create_ui_session(&mut store, owner_id.clone(), now);
+
+        let response_payload = UiSessionResponse {
+            api_version: API_VERSION,
+            owner_id,
+            csrf_token,
+        };
+        Ok((
+            StatusCode::OK,
+            [(
+                header::SET_COOKIE,
+                build_ui_session_cookie(&session_id, secure_cookie),
+            )],
+            Json(response_payload),
+        )
+            .into_response())
+        .map(|response| {
+            emit_ui_action_log("ui.session.login", &log_headers, &owner_for_log);
+            response
+        })
+    })();
+    let status = status_code_from_response_result(&result);
+    record_ui_request_metric("/ui/api/session/login", status.as_u16());
+    record_ui_action_metric("ui.session.login", status.as_u16());
+    result
+}
+
+async fn ui_session_logout(
+    State(state): State<ControlApiState>,
+    headers: HeaderMap,
+) -> Result<Response, ControlApiError> {
+    let result = (|| -> Result<Response, ControlApiError> {
+        let log_headers = headers.clone();
+        let secure_cookie = should_set_secure_cookie(&headers);
+        let mut owner_for_log: Option<String> = None;
+        if let Some(session_id) = ui_session_id_from_cookie(&headers).map(str::to_owned) {
+            let session = authenticate_ui_session(&state, &headers)?;
+            let csrf = csrf_token(&headers)?;
+            if csrf != session.csrf_token {
+                return Err(ControlApiError::CsrfTokenInvalid);
+            }
+            owner_for_log = Some(session.owner_id);
+
+            let mut store = state
+                .store
+                .lock()
+                .map_err(|_| ControlApiError::StateUnavailable)?;
+            store.ui_sessions.remove(&session_id);
+        }
+
+        Ok((
+            StatusCode::NO_CONTENT,
+            [(header::SET_COOKIE, clear_ui_session_cookie(secure_cookie))],
+        )
+            .into_response())
+        .map(|response| {
+            emit_ui_action_log(
+                "ui.session.logout",
+                &log_headers,
+                owner_for_log.as_deref().unwrap_or("anonymous"),
+            );
+            response
+        })
+    })();
+    let status = status_code_from_response_result(&result);
+    record_ui_request_metric("/ui/api/session/logout", status.as_u16());
+    record_ui_action_metric("ui.session.logout", status.as_u16());
+    result
+}
+
+async fn ui_session_whoami(
+    State(state): State<ControlApiState>,
+    headers: HeaderMap,
+) -> Result<Json<UiSessionResponse>, ControlApiError> {
+    let result = (|| -> Result<Json<UiSessionResponse>, ControlApiError> {
+        let session = authenticate_ui_session(&state, &headers)?;
+        Ok(Json(UiSessionResponse {
+            api_version: API_VERSION,
+            owner_id: session.owner_id,
+            csrf_token: session.csrf_token,
+        }))
+    })();
+    let status = status_code_from_json_result(&result);
+    record_ui_request_metric("/ui/api/session/whoami", status.as_u16());
+    record_ui_action_metric("ui.session.whoami", status.as_u16());
+    result
+}
+
+async fn ui_api_preflight() -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
+async fn ui_api_cors_middleware(
+    State(state): State<ControlApiState>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    if state.ui_cors_allowed_origins.is_empty() {
+        return next.run(request).await;
+    }
+
+    let origin = request
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok());
+
+    let allowed_origin = origin.and_then(|value| {
+        let normalized = normalize_origin(value.to_string())?;
+        state
+            .ui_cors_allowed_origins
+            .iter()
+            .find(|candidate| **candidate == normalized)
+            .cloned()
+    });
+
+    let Some(allowed_origin) = allowed_origin else {
+        if origin.is_some() {
+            return (
+                StatusCode::FORBIDDEN,
+                "origin is not allowed for ui api route",
+            )
+                .into_response();
+        }
+        return next.run(request).await;
+    };
+
+    let mut response = if request.method() == Method::OPTIONS {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        next.run(request).await
+    };
+    apply_ui_api_cors_headers(&mut response, &allowed_origin);
+    response
 }
 
 async fn validate_token(
@@ -696,11 +1131,29 @@ async fn validate_token(
     headers: HeaderMap,
 ) -> Result<Json<ValidateTokenResponse>, ControlApiError> {
     let owner_id = authenticate_owner(&state, &headers)?;
-    Ok(Json(ValidateTokenResponse {
+    Ok(validate_token_response(owner_id))
+}
+
+async fn ui_validate_token(
+    State(state): State<ControlApiState>,
+    headers: HeaderMap,
+) -> Result<Json<ValidateTokenResponse>, ControlApiError> {
+    let result = (|| -> Result<Json<ValidateTokenResponse>, ControlApiError> {
+        let owner_id = authenticate_ui_owner(&state, &headers, false)?;
+        Ok(validate_token_response(owner_id))
+    })();
+    let status = status_code_from_json_result(&result);
+    record_ui_request_metric("/ui/api/tokens/validate", status.as_u16());
+    record_ui_action_metric("ui.token.validate", status.as_u16());
+    result
+}
+
+fn validate_token_response(owner_id: String) -> Json<ValidateTokenResponse> {
+    Json(ValidateTokenResponse {
         api_version: API_VERSION,
         valid: true,
         owner_id,
-    }))
+    })
 }
 
 async fn proxy_tunnel_subdomain_request(
@@ -856,6 +1309,40 @@ fn is_hop_by_hop_header(name: &str) -> bool {
         || name.eq_ignore_ascii_case("upgrade")
 }
 
+fn status_code_from_response_result(result: &Result<Response, ControlApiError>) -> StatusCode {
+    match result {
+        Ok(response) => response.status(),
+        Err(error) => error.status_code(),
+    }
+}
+
+fn status_code_from_json_result<T>(result: &Result<Json<T>, ControlApiError>) -> StatusCode {
+    match result {
+        Ok(_) => StatusCode::OK,
+        Err(error) => error.status_code(),
+    }
+}
+
+fn authenticate_ui_owner(
+    state: &ControlApiState,
+    headers: &HeaderMap,
+    require_csrf_for_mutation: bool,
+) -> Result<String, ControlApiError> {
+    if ui_session_id_from_cookie(headers).is_none() {
+        return authenticate_owner(state, headers);
+    }
+
+    let session = authenticate_ui_session(state, headers)?;
+    if require_csrf_for_mutation {
+        let csrf = csrf_token(headers)?;
+        if csrf != session.csrf_token {
+            return Err(ControlApiError::CsrfTokenInvalid);
+        }
+    }
+
+    Ok(session.owner_id)
+}
+
 fn authenticate_owner(
     state: &ControlApiState,
     headers: &HeaderMap,
@@ -915,6 +1402,232 @@ fn idempotency_key(headers: &HeaderMap) -> Result<&str, ControlApiError> {
         return Err(ControlApiError::IdempotencyKeyInvalid);
     }
     Ok(trimmed)
+}
+
+fn enforce_owner_mutation_rate_limit(
+    store: &mut ControlStore,
+    owner_id: &str,
+    action: OwnerMutationAction,
+    now: SystemTime,
+) -> Result<(), ControlApiError> {
+    let window_start = now
+        .checked_sub(Duration::from_secs(
+            OWNER_MUTATION_RATE_LIMIT_WINDOW_SECONDS,
+        ))
+        .unwrap_or(std::time::UNIX_EPOCH);
+    let key = format!("{owner_id}:{}", action.as_str());
+    let attempts = store.owner_mutation_attempts.entry(key).or_default();
+    attempts.retain(|attempt_time| *attempt_time >= window_start);
+    if attempts.len() >= action.limit() {
+        return Err(ControlApiError::RateLimited);
+    }
+    attempts.push(now);
+    Ok(())
+}
+
+fn ensure_idempotency_key(headers: &mut HeaderMap) -> Result<(), ControlApiError> {
+    if headers.contains_key(IDEMPOTENCY_KEY_HEADER) {
+        return Ok(());
+    }
+
+    let generated = format!("ui-{}", Ulid::new().to_string().to_ascii_lowercase());
+    let value =
+        HeaderValue::from_str(&generated).map_err(|_| ControlApiError::IdempotencyKeyInvalid)?;
+    headers.insert(IDEMPOTENCY_KEY_HEADER, value);
+    Ok(())
+}
+
+fn create_ui_session(
+    store: &mut ControlStore,
+    owner_id: String,
+    now: SystemTime,
+) -> (String, String) {
+    let expires_at = now
+        .checked_add(Duration::from_secs(UI_SESSION_MAX_AGE_SECONDS))
+        .unwrap_or(now);
+
+    loop {
+        let session_id = Ulid::new().to_string().to_ascii_lowercase();
+        if store.ui_sessions.contains_key(&session_id) {
+            continue;
+        }
+        let csrf_token = Ulid::new().to_string().to_ascii_lowercase();
+        store.ui_sessions.insert(
+            session_id.clone(),
+            UiSession {
+                owner_id: owner_id.clone(),
+                csrf_token: csrf_token.clone(),
+                expires_at,
+            },
+        );
+        return (session_id, csrf_token);
+    }
+}
+
+fn authenticate_ui_session(
+    state: &ControlApiState,
+    headers: &HeaderMap,
+) -> Result<UiSession, ControlApiError> {
+    let session_id = ui_session_id_from_cookie(headers).ok_or(ControlApiError::SessionMissing)?;
+    let now = SystemTime::now();
+    let mut store = state
+        .store
+        .lock()
+        .map_err(|_| ControlApiError::StateUnavailable)?;
+
+    let session = store
+        .ui_sessions
+        .get(session_id)
+        .cloned()
+        .ok_or(ControlApiError::SessionInvalid)?;
+    if now >= session.expires_at {
+        store.ui_sessions.remove(session_id);
+        return Err(ControlApiError::SessionExpired);
+    }
+    Ok(session)
+}
+
+fn csrf_token(headers: &HeaderMap) -> Result<&str, ControlApiError> {
+    let raw = headers
+        .get(UI_SESSION_CSRF_HEADER)
+        .ok_or(ControlApiError::CsrfTokenMissing)?
+        .to_str()
+        .map_err(|_| ControlApiError::CsrfTokenInvalid)?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(ControlApiError::CsrfTokenInvalid);
+    }
+    Ok(trimmed)
+}
+
+fn ui_session_id_from_cookie(headers: &HeaderMap) -> Option<&str> {
+    let cookie_header = headers.get(header::COOKIE)?.to_str().ok()?;
+    cookie_header.split(';').find_map(|cookie| {
+        let mut parts = cookie.trim().splitn(2, '=');
+        let key = parts.next()?.trim();
+        let value = parts.next()?.trim();
+        if key == UI_SESSION_COOKIE_NAME && !value.is_empty() {
+            Some(value)
+        } else {
+            None
+        }
+    })
+}
+
+fn build_ui_session_cookie(session_id: &str, secure: bool) -> String {
+    let secure_suffix = if secure { "; Secure" } else { "" };
+    format!(
+        "{name}={value}; Path=/ui/api; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}",
+        name = UI_SESSION_COOKIE_NAME,
+        value = session_id,
+        max_age = UI_SESSION_MAX_AGE_SECONDS,
+        secure = secure_suffix
+    )
+}
+
+fn clear_ui_session_cookie(secure: bool) -> String {
+    let secure_suffix = if secure { "; Secure" } else { "" };
+    format!(
+        "{name}=; Path=/ui/api; HttpOnly; SameSite=Lax; Max-Age=0{secure}",
+        name = UI_SESSION_COOKIE_NAME,
+        secure = secure_suffix
+    )
+}
+
+fn should_set_secure_cookie(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-forwarded-proto")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(|value| value.trim().eq_ignore_ascii_case("https"))
+        .unwrap_or(false)
+}
+
+fn emit_ui_action_log(event_name: &'static str, headers: &HeaderMap, owner_id: &str) {
+    let request_id = header_value(headers, "x-request-id")
+        .unwrap_or_else(|| Ulid::new().to_string().to_ascii_lowercase());
+    let peer = header_value(headers, "x-forwarded-for")
+        .or_else(|| header_value(headers, "x-real-ip"))
+        .unwrap_or_else(|| "ui-api".to_string());
+    if let Ok(context) = StructuredLogContext::try_new(
+        request_id.as_str(),
+        owner_id,
+        0,
+        peer.as_str(),
+        "control-api-ui",
+    ) {
+        emit_structured_log_event(event_name, context, None);
+    }
+}
+
+fn emit_delete_audit_trail(
+    headers: &HeaderMap,
+    owner_id: &str,
+    tunnel_id: &str,
+    idempotency_key: &str,
+    outcome: &'static str,
+) {
+    let request_id = header_value(headers, "x-request-id")
+        .unwrap_or_else(|| Ulid::new().to_string().to_ascii_lowercase());
+    let peer = header_value(headers, "x-forwarded-for")
+        .or_else(|| header_value(headers, "x-real-ip"))
+        .unwrap_or_else(|| "control-api".to_string());
+
+    tracing::info!(
+        event_name = "audit.tunnel.delete",
+        request_id = request_id.as_str(),
+        owner_id = owner_id,
+        tunnel_id = tunnel_id,
+        idempotency_key = idempotency_key,
+        outcome = outcome,
+        peer = peer.as_str(),
+        "destructive_action_audit"
+    );
+}
+
+fn header_value(headers: &HeaderMap, name: &'static str) -> Option<String> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn normalize_origin(origin: String) -> Option<String> {
+    let normalized = origin
+        .trim()
+        .trim_end_matches('/')
+        .to_ascii_lowercase()
+        .to_string();
+    if normalized.is_empty() {
+        return None;
+    }
+    Some(normalized)
+}
+
+fn apply_ui_api_cors_headers(response: &mut Response, allowed_origin: &str) {
+    if let Ok(value) = HeaderValue::from_str(allowed_origin) {
+        response
+            .headers_mut()
+            .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, value);
+    }
+    response
+        .headers_mut()
+        .insert(header::VARY, HeaderValue::from_static("Origin"));
+    response.headers_mut().insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static(UI_API_CORS_ALLOW_METHODS),
+    );
+    response.headers_mut().insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static(UI_API_CORS_ALLOW_HEADERS),
+    );
+    response.headers_mut().insert(
+        header::ACCESS_CONTROL_ALLOW_CREDENTIALS,
+        HeaderValue::from_static(UI_API_CORS_ALLOW_CREDENTIALS),
+    );
 }
 
 fn next_request_id(store: &mut ControlStore) -> Result<RequestId, ControlApiError> {

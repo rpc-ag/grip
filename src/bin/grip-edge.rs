@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use axum::http::StatusCode;
 use axum::routing::get;
 use grip::control_api::{self, SeedToken};
 use grip::metrics::metrics_handler;
@@ -15,6 +16,7 @@ const DEFAULT_SEED_TOKEN: &str = "dev-token";
 const DEFAULT_TUNNEL_FORWARD_HOST_LOCAL: &str = "127.0.0.1";
 const DEFAULT_TUNNEL_FORWARD_HOST_DOCKER: &str = "host.docker.internal";
 const DEFAULT_TUNNEL_BASE_DOMAIN: &str = "grip.local";
+const UI_CORS_ALLOW_ORIGINS_ENV: &str = "GRIP_UI_CORS_ALLOW_ORIGINS";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -48,7 +50,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }],
         config.tunnel_forward_host,
         config.tunnel_base_domain,
-    );
+    )
+    .with_ui_cors_allowed_origins(config.ui_cors_allowed_origins);
     let app = control_api::router(state)
         .route("/healthz", get(healthz))
         .route("/metrics", get(metrics_handler));
@@ -65,8 +68,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn healthz() -> &'static str {
-    "ok"
+async fn healthz() -> (StatusCode, &'static str) {
+    if control_api::ui_adapter_ready() {
+        (StatusCode::OK, "ok")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, "ui adapter not ready")
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -76,6 +83,7 @@ struct EdgeConfig {
     seed_token: String,
     tunnel_forward_host: String,
     tunnel_base_domain: String,
+    ui_cors_allowed_origins: Vec<String>,
 }
 
 impl EdgeConfig {
@@ -98,6 +106,7 @@ impl EdgeConfig {
                 "GRIP_TUNNEL_BASE_DOMAIN",
                 DEFAULT_TUNNEL_BASE_DOMAIN,
             ),
+            ui_cors_allowed_origins: env_csv(UI_CORS_ALLOW_ORIGINS_ENV),
         }
     }
 }
@@ -108,4 +117,18 @@ fn env_or_default(key: &str, default: &str) -> String {
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| default.to_string())
+}
+
+fn env_csv(key: &str) -> Vec<String> {
+    std::env::var(key)
+        .ok()
+        .map(|value| {
+            value
+                .split(',')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(ToOwned::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
 }
