@@ -4,6 +4,7 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY tests ./tests
+COPY ui/dist ./ui/dist
 
 RUN cargo build --release --bin grip-edge
 

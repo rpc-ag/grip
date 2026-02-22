@@ -7,6 +7,7 @@ import {
 
 const EDGE_UI_SHELL_MARKER = "Edge UI shell loaded";
 const TUNNELS_ROUTE = "/ui/api/tunnels";
+const UI_SESSION_LOGIN_ROUTE = "/ui/api/session/login";
 const UI_SESSION_WHOAMI_ROUTE = "/ui/api/session/whoami";
 const UI_SESSION_LOGOUT_ROUTE = "/ui/api/session/logout";
 const UI_SESSION_CSRF_HEADER = "X-Grip-Csrf-Token";
@@ -32,7 +33,7 @@ if (!root) {
           <h1 class="shell__title">Edge UI</h1>
           <p class="shell__subtitle">Edge UI shell</p>
         </div>
-        <div class="shell__header-right">
+        <div id="shell-header-right" class="shell__header-right">
           <div class="shell__controls">
             <label class="shell__toggle">
               <input id="auto-refresh-toggle" type="checkbox" checked />
@@ -54,17 +55,29 @@ if (!root) {
         </div>
       </header>
       <main>
-        <div class="page-header">
+        <section id="session-login-card" class="auth-card" hidden>
+          <h2 class="auth-card__title">Login required</h2>
+          <p class="auth-card__description">Enter a bearer token to manage tunnels.</p>
+          <form id="session-login-form" class="auth-card__form">
+            <label for="session-login-token">Bearer token</label>
+            <input id="session-login-token" type="password" autocomplete="off" />
+            <div class="auth-card__actions">
+              <button id="session-login-submit" type="submit">Login</button>
+            </div>
+          </form>
+          <p id="session-login-error" class="auth-card__error" hidden></p>
+        </section>
+        <div id="page-header" class="page-header">
           <div class="page-header__title-wrap">
             <h2 class="page-header__title">Tunnels</h2>
             <span id="tunnel-count-badge" class="page-header__count">0</span>
           </div>
           <button id="create-tunnel-button" type="button" class="page-header__create">
-            + Create Tunnel
+            + Create Tunnel (CLI)
           </button>
         </div>
         <p id="tunnel-summary" class="shell__summary">Loading tunnels...</p>
-        <div class="shell__list-controls">
+        <div id="tunnel-list-controls" class="shell__list-controls">
           <label class="shell__filter" for="tunnel-filter">
             Filter:
             <input
@@ -103,10 +116,10 @@ if (!root) {
           <div class="empty-state__icon" aria-hidden="true"></div>
           <h2 id="empty-state-title" class="empty-state__title">No tunnels configured</h2>
           <p id="empty-state-description" class="empty-state__description">
-            Create your first tunnel to start routing traffic through this edge.
+            Tunnels are created and connected from the grip CLI.
           </p>
           <div class="empty-state__actions">
-            <button id="empty-create-tunnel" type="button">Create your first tunnel</button>
+            <button id="empty-create-tunnel" type="button">How to create with grip</button>
             <a href="${TUNNELING_GUIDE_URL}" target="_blank" rel="noopener noreferrer">
               Read the tunneling guide
             </a>
@@ -129,7 +142,7 @@ if (!root) {
           aria-labelledby="create-drawer-title"
         >
           <div class="drawer__header">
-            <h3 id="create-drawer-title" class="drawer__title">Create tunnel</h3>
+            <h3 id="create-drawer-title" class="drawer__title">Create tunnels via grip CLI</h3>
             <button
               id="create-drawer-close"
               type="button"
@@ -139,61 +152,36 @@ if (!root) {
               ×
             </button>
           </div>
-          <form id="create-form" class="drawer__form" novalidate>
-            <label class="drawer__label" for="create-name-input">Name</label>
-            <input id="create-name-input" type="text" autocomplete="off" required />
-            <p id="create-error-name" class="drawer__field-error" hidden></p>
-
-            <span class="drawer__label">Protocol</span>
-            <div class="drawer__segmented" role="radiogroup" aria-label="Protocol">
-              <label class="drawer__segment">
-                <input
-                  id="create-protocol-http"
-                  name="create-protocol"
-                  type="radio"
-                  value="http"
-                  checked
-                />
-                <span>HTTP</span>
-              </label>
-              <label class="drawer__segment">
-                <input
-                  id="create-protocol-tcp"
-                  name="create-protocol"
-                  type="radio"
-                  value="tcp"
-                />
-                <span>TCP</span>
-              </label>
-            </div>
-
-            <label class="drawer__label" for="create-port-input">Destination Port</label>
-            <input
-              id="create-port-input"
-              type="number"
-              min="1"
-              max="65535"
-              inputmode="numeric"
-              required
-            />
-            <p class="drawer__hint">1 - 65535</p>
-            <p id="create-error-port" class="drawer__field-error" hidden></p>
-
-            <details id="create-advanced" class="drawer__advanced">
-              <summary>Advanced Settings</summary>
-              <label class="drawer__label" for="create-tunnel-id-input">Tunnel ID</label>
-              <input id="create-tunnel-id-input" type="text" autocomplete="off" />
-              <p class="drawer__hint">Optional ULID (26 chars)</p>
-              <p id="create-error-tunnel-id" class="drawer__field-error" hidden></p>
-            </details>
-
+          <div class="drawer__body">
+            <p class="drawer__description">
+              Tunnel creation from Edge UI is disabled. Create and connect tunnels from the grip
+              CLI, then use this dashboard for visibility and deletion.
+            </p>
+            <ol class="drawer__steps">
+              <li>
+                Authenticate your CLI:
+                <code>grip login --token &lt;TOKEN&gt;</code>
+              </li>
+              <li>
+                Create and connect an HTTP tunnel:
+                <code>grip http 3000</code>
+              </li>
+              <li>
+                Create and connect a TCP tunnel:
+                <code>grip tcp 5432</code>
+              </li>
+            </ol>
+            <p class="drawer__hint">
+              Optional: reserve a specific tunnel ID with
+              <code>--tunnel-id 01khnmrv31bsawtp3k4t0p44dv</code>.
+            </p>
+            <p class="drawer__hint">
+              After running the command, return here and click Refresh to load the tunnel list.
+            </p>
             <div class="drawer__actions">
-              <button id="create-cancel" type="button">Cancel</button>
-              <button id="create-submit" type="submit" class="drawer__submit" disabled>
-                Create Tunnel
-              </button>
+              <button id="create-cancel" type="button">Close</button>
             </div>
-          </form>
+          </div>
         </aside>
       </section>
       <section id="delete-modal" class="modal" hidden>
@@ -260,8 +248,16 @@ if (!root) {
   const autoRefreshToggleEl = document.getElementById("auto-refresh-toggle");
   const autoRefreshStateEl = document.getElementById("auto-refresh-state");
   const manualRefreshEl = document.getElementById("manual-refresh");
+  const shellHeaderRightEl = document.getElementById("shell-header-right");
+  const pageHeaderEl = document.getElementById("page-header");
+  const listControlsEl = document.getElementById("tunnel-list-controls");
   const sessionOwnerEl = document.getElementById("session-owner");
   const sessionLogoutEl = document.getElementById("session-logout");
+  const loginCardEl = document.getElementById("session-login-card");
+  const loginFormEl = document.getElementById("session-login-form");
+  const loginTokenInputEl = document.getElementById("session-login-token");
+  const loginSubmitEl = document.getElementById("session-login-submit");
+  const loginErrorEl = document.getElementById("session-login-error");
   const toastRegionEl = document.getElementById("toast-region");
   const createDrawerEl = document.getElementById("create-drawer");
   const createDrawerBackdropEl = document.getElementById("create-drawer-backdrop");
@@ -297,8 +293,11 @@ if (!root) {
   let loadInFlight = false;
   let manualRefreshTimer = null;
   let sessionLoadInFlight = false;
+  let loginInFlight = false;
   let logoutInFlight = false;
   let sessionCsrfToken = "";
+  let sessionOwnerId = "";
+  let isAuthenticated = false;
   let toastSequence = 0;
   const recentErrorToastAt = new Map();
   let createFlowInFlight = false;
@@ -352,6 +351,82 @@ if (!root) {
   const setLogoutEnabled = (enabled) => {
     if (!sessionLogoutEl) return;
     sessionLogoutEl.disabled = !enabled;
+  };
+
+  const setLoginError = (message) => {
+    if (!loginErrorEl) return;
+    const normalized = sanitizeUiText(message, 220);
+    loginErrorEl.textContent = normalized;
+    loginErrorEl.hidden = normalized.length === 0;
+  };
+
+  const setLoginPending = (enabled) => {
+    if (loginSubmitEl) {
+      loginSubmitEl.disabled = enabled;
+      loginSubmitEl.textContent = enabled ? "Logging in..." : "Login";
+    }
+    if (loginTokenInputEl) {
+      loginTokenInputEl.disabled = enabled;
+    }
+  };
+
+  const setAuthenticatedState = (authenticated) => {
+    isAuthenticated = authenticated;
+    if (loginCardEl) {
+      loginCardEl.hidden = authenticated;
+    }
+    if (shellHeaderRightEl) {
+      shellHeaderRightEl.hidden = !authenticated;
+    }
+    if (pageHeaderEl) {
+      pageHeaderEl.hidden = !authenticated;
+    }
+    if (summaryEl) {
+      summaryEl.hidden = !authenticated;
+    }
+    if (listControlsEl) {
+      listControlsEl.hidden = !authenticated;
+    }
+    if (autoRefreshToggleEl) {
+      autoRefreshToggleEl.disabled = !authenticated;
+      if (!authenticated) {
+        autoRefreshToggleEl.checked = false;
+        setAutoRefreshState(false);
+      }
+    }
+    if (manualRefreshEl) {
+      manualRefreshEl.disabled = !authenticated;
+    }
+    if (createTunnelButtonEl) {
+      createTunnelButtonEl.disabled = !authenticated;
+    }
+    if (emptyCreateTunnelEl) {
+      emptyCreateTunnelEl.disabled = !authenticated;
+    }
+    if (!authenticated) {
+      if (tunnelTableWrapEl) {
+        tunnelTableWrapEl.hidden = true;
+      }
+      if (emptyStateEl) {
+        emptyStateEl.hidden = true;
+      }
+      if (tunnelRowsEl) {
+        tunnelRowsEl.replaceChildren();
+      }
+      tunnelRowsById.clear();
+      setTunnelCount(0);
+      setSummary("");
+      if (createDrawerEl) {
+        createDrawerEl.hidden = true;
+      }
+      if (deleteModalEl) {
+        deleteModalEl.hidden = true;
+      }
+      deleteTarget = null;
+      deleteFlowInFlight = false;
+      syncBodyOverlayState();
+      stopPolling();
+    }
   };
 
   const pruneRecentErrorToasts = () => {
@@ -678,7 +753,13 @@ if (!root) {
     createDrawerEl.hidden = false;
     syncBodyOverlayState();
     window.requestAnimationFrame(() => {
-      createNameInputEl?.focus();
+      if (createDrawerCloseEl instanceof HTMLElement) {
+        createDrawerCloseEl.focus();
+        return;
+      }
+      if (createCancelEl instanceof HTMLElement) {
+        createCancelEl.focus();
+      }
     });
   };
 
@@ -799,7 +880,7 @@ if (!root) {
   };
 
   const closeDeleteModal = ({ restoreFocus = true } = {}) => {
-    if (!deleteModalEl || deleteFlowInFlight) return;
+    if (!deleteModalEl) return;
     deleteModalEl.hidden = true;
     syncBodyOverlayState();
     deleteTarget = null;
@@ -1058,11 +1139,11 @@ if (!root) {
     emptyStateEl.hidden = !show;
     if (!show) return;
     if (emptyStateTitleEl) {
-      emptyStateTitleEl.textContent = "No tunnels configured";
+      emptyStateTitleEl.textContent = "You have no active tunnels";
     }
     if (emptyStateDescriptionEl) {
       emptyStateDescriptionEl.textContent =
-        "Create your first tunnel to start routing traffic through this edge.";
+        "Open '+ Create Tunnel (CLI)' for commands, then refresh this page.";
     }
   };
 
@@ -1367,22 +1448,76 @@ if (!root) {
       });
       if (!response.ok) {
         sessionCsrfToken = "";
+        sessionOwnerId = "";
         setSessionOwner("");
         setLogoutEnabled(false);
+        setAuthenticatedState(false);
         return;
       }
       const payload = await response.json();
       const ownerId = payload?.owner_id;
       const csrfToken = payload?.csrf_token;
+      sessionOwnerId = typeof ownerId === "string" ? ownerId : "";
       sessionCsrfToken = typeof csrfToken === "string" ? csrfToken : "";
-      setSessionOwner(typeof ownerId === "string" ? ownerId : "");
-      setLogoutEnabled(sessionCsrfToken.length > 0);
+      const authenticated = sessionOwnerId.length > 0 && sessionCsrfToken.length > 0;
+      setSessionOwner(sessionOwnerId);
+      setLogoutEnabled(authenticated);
+      setAuthenticatedState(authenticated);
+      if (authenticated) {
+        setLoginError("");
+      }
     } catch (_error) {
       sessionCsrfToken = "";
+      sessionOwnerId = "";
       setSessionOwner("");
       setLogoutEnabled(false);
+      setAuthenticatedState(false);
     } finally {
       sessionLoadInFlight = false;
+    }
+  };
+
+  const loginSession = async () => {
+    if (loginInFlight) return;
+    const token = String(loginTokenInputEl?.value || "").trim();
+    if (!token) {
+      setLoginError("Bearer token is required.");
+      return;
+    }
+
+    loginInFlight = true;
+    setLoginPending(true);
+    setLoginError("");
+    try {
+      const response = await fetch(UI_SESSION_LOGIN_ROUTE, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!response.ok) {
+        const error = await parseControlErrorResponse(response, "Login failed");
+        setLoginError(error.message);
+        return;
+      }
+
+      if (loginTokenInputEl) {
+        loginTokenInputEl.value = "";
+      }
+      await loadSession();
+      if (isAuthenticated) {
+        await loadTunnels();
+        startPolling();
+        showSuccessToast(`Logged in as ${sessionOwnerId}`);
+      } else {
+        setLoginError("Login did not establish a valid UI session.");
+      }
+    } catch (_error) {
+      setLoginError("Login failed (network error).");
+    } finally {
+      loginInFlight = false;
+      setLoginPending(false);
     }
   };
 
@@ -1418,13 +1553,30 @@ if (!root) {
       });
     } finally {
       sessionCsrfToken = "";
+      sessionOwnerId = "";
       setSessionOwner("");
       await loadSession();
+      await loadTunnels();
       logoutInFlight = false;
     }
   };
 
   const loadTunnels = async () => {
+    if (!isAuthenticated) {
+      stopPolling();
+      tunnelCache = [];
+      if (initialLoadPending) {
+        initialLoadPending = false;
+        clearSkeletonRows();
+      }
+      if (tunnelRowsEl) {
+        tunnelRowsEl.replaceChildren();
+      }
+      tunnelRowsById.clear();
+      setTunnelCount(0);
+      return;
+    }
+
     if (loadInFlight) return;
     loadInFlight = true;
     if (initialLoadPending) {
@@ -1436,6 +1588,20 @@ if (!root) {
         method: "GET",
         credentials: "include",
       });
+      if (response.status === 401) {
+        await loadSession();
+        tunnelCache = [];
+        if (initialLoadPending) {
+          initialLoadPending = false;
+          clearSkeletonRows();
+        }
+        if (tunnelRowsEl) {
+          tunnelRowsEl.replaceChildren();
+        }
+        tunnelRowsById.clear();
+        setTunnelCount(0);
+        return;
+      }
       if (!response.ok) {
         const error = await parseControlErrorResponse(response, "Tunnel list unavailable");
         showErrorToast({
@@ -1476,7 +1642,9 @@ if (!root) {
   };
 
   const startPolling = () => {
-    if (pollTimer || !autoRefreshToggleEl || !autoRefreshToggleEl.checked) return;
+    if (pollTimer || !isAuthenticated || !autoRefreshToggleEl || !autoRefreshToggleEl.checked) {
+      return;
+    }
     pollTimer = setInterval(() => {
       loadTunnels();
     }, POLL_INTERVAL_MS);
@@ -1524,13 +1692,38 @@ if (!root) {
 
   if (emptyCreateTunnelEl) {
     emptyCreateTunnelEl.addEventListener("click", () => {
+      if (!isAuthenticated) {
+        setLoginError("Login required. Enter a bearer token to continue.");
+        loginTokenInputEl?.focus();
+        return;
+      }
       window.dispatchEvent(new CustomEvent("edge-ui:create-tunnel-requested"));
     });
   }
 
   if (createTunnelButtonEl) {
     createTunnelButtonEl.addEventListener("click", () => {
+      if (!isAuthenticated) {
+        setLoginError("Login required. Enter a bearer token to continue.");
+        loginTokenInputEl?.focus();
+        return;
+      }
       window.dispatchEvent(new CustomEvent("edge-ui:create-tunnel-requested"));
+    });
+  }
+
+  if (loginFormEl) {
+    loginFormEl.addEventListener("submit", (event) => {
+      event.preventDefault();
+      loginSession();
+    });
+  }
+
+  if (loginTokenInputEl) {
+    loginTokenInputEl.addEventListener("input", () => {
+      if (!loginErrorEl?.hidden) {
+        setLoginError("");
+      }
     });
   }
 
@@ -1655,6 +1848,11 @@ if (!root) {
   }
 
   window.addEventListener("edge-ui:delete-tunnel-requested", (event) => {
+    if (!isAuthenticated) {
+      setLoginError("Login required. Enter a bearer token to continue.");
+      loginTokenInputEl?.focus();
+      return;
+    }
     if (createDrawerOpen()) {
       closeCreateDrawer({ restoreFocus: false });
       if (createDrawerOpen()) return;
@@ -1665,6 +1863,11 @@ if (!root) {
   });
 
   window.addEventListener("edge-ui:create-tunnel-requested", () => {
+    if (!isAuthenticated) {
+      setLoginError("Login required. Enter a bearer token to continue.");
+      loginTokenInputEl?.focus();
+      return;
+    }
     createTriggerEl =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     openCreateDrawer();
@@ -1687,12 +1890,17 @@ if (!root) {
     }
   });
 
-  setSummary(EDGE_UI_SHELL_MARKER);
+  setSummary("");
   setSessionOwner("");
   setLogoutEnabled(false);
+  setAuthenticatedState(false);
+  setLoginPending(false);
   resetCreateForm();
   syncDeleteConfirmState();
-  loadSession();
-  loadTunnels();
-  startPolling();
+  const initialize = async () => {
+    await loadSession();
+    await loadTunnels();
+    startPolling();
+  };
+  void initialize();
 }

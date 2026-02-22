@@ -5,7 +5,8 @@ use clap::Args;
     about = "Run an HTTP tunnel agent for a local port.",
     long_about = "Run an HTTP tunnel agent for a local port and request a stable public \
 endpoint on the shared wildcard domain. By default this command stays running until interrupted \
-so edge traffic can be forwarded to your local service.",
+so edge traffic can be forwarded to your local service. While running, the CLI periodically \
+checks tunnel registration and re-registers it if edge restarts clear in-memory state.",
     after_help = "\
 Examples:
   grip http 3000

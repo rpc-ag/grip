@@ -45,6 +45,38 @@ async fn ui_index_route_serves_embedded_shell() {
 }
 
 #[tokio::test]
+async fn ui_root_route_serves_embedded_shell() {
+    let response = app()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("handler should return response");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .expect("content type should be set")
+        .to_str()
+        .expect("content type should be valid utf8");
+    assert!(
+        content_type.starts_with("text/html"),
+        "unexpected content type: {content_type}"
+    );
+
+    let body = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("response body should be readable");
+    let html = String::from_utf8_lossy(&body);
+    assert!(html.contains("Grip Edge UI"));
+}
+
+#[tokio::test]
 async fn ui_pages_include_clickjacking_protection_headers() {
     let response = app()
         .oneshot(

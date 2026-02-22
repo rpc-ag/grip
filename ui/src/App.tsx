@@ -13,9 +13,7 @@ import {
   type SortingState,
   useReactTable,
 } from "@tanstack/react-table";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
 
 const TUNNELS_ROUTE = "/ui/api/tunnels";
 const SESSION_LOGIN_ROUTE = "/ui/api/session/login";
@@ -23,7 +21,6 @@ const SESSION_LOGOUT_ROUTE = "/ui/api/session/logout";
 const SESSION_WHOAMI_ROUTE = "/ui/api/session/whoami";
 const CSRF_HEADER = "X-Grip-Csrf-Token";
 const DEFAULT_PUBLIC_TUNNEL_DOMAIN = "shared.grip.test";
-const ULID_PATTERN = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i;
 
 type SessionInfo = {
   api_version: string;
@@ -41,31 +38,6 @@ type Tunnel = {
 type TunnelsResponse = {
   tunnels: Tunnel[];
 };
-
-const createTunnelSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Name is required.")
-    .regex(/^[A-Za-z0-9-]+$/, "Use letters, numbers, or hyphens only."),
-  protocol: z.enum(["http", "tcp"]),
-  destination_port: z
-    .string()
-    .trim()
-    .min(1, "Destination port is required.")
-    .regex(/^\d+$/, "Destination port must be a whole number.")
-    .refine((value) => {
-      const port = Number.parseInt(value, 10);
-      return Number.isInteger(port) && port >= 1 && port <= 65535;
-    }, "Destination port must be between 1 and 65535."),
-  tunnel_id: z
-    .string()
-    .trim()
-    .optional()
-    .refine((value) => !value || ULID_PATTERN.test(value), "Tunnel ID must be a valid ULID."),
-});
-
-type CreateTunnelForm = z.infer<typeof createTunnelSchema>;
 
 const normalizedTunnelName = (value: string | null | undefined) => {
   const text = String(value ?? "").trim();
@@ -208,17 +180,6 @@ export function App() {
     },
   });
 
-  const createForm = useForm<CreateTunnelForm>({
-    resolver: zodResolver(createTunnelSchema),
-    defaultValues: {
-      name: "",
-      protocol: "http",
-      destination_port: "",
-      tunnel_id: "",
-    },
-    mode: "onBlur",
-  });
-
   const loginMutation = useMutation({
     mutationFn: async (token: string) => {
       const response = await fetch(SESSION_LOGIN_ROUTE, {
@@ -262,50 +223,6 @@ export function App() {
       await queryClient.invalidateQueries({ queryKey: ["ui", "session"] });
       await queryClient.invalidateQueries({ queryKey: ["ui", "tunnels"] });
       setNotice("Logged out.");
-    },
-  });
-
-  const createMutation = useMutation({
-    mutationFn: async (values: CreateTunnelForm) => {
-      const parsed = createTunnelSchema.parse(values);
-      const payload: {
-        name: string;
-        protocol: "http" | "tcp";
-        destination_port: number;
-        tunnel_id?: string;
-      } = {
-        name: parsed.name.toLowerCase(),
-        protocol: parsed.protocol,
-        destination_port: Number.parseInt(parsed.destination_port, 10),
-      };
-      if (parsed.tunnel_id) {
-        payload.tunnel_id = parsed.tunnel_id.toLowerCase();
-      }
-
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey("ui-create"),
-      };
-      if (session?.csrf_token) {
-        headers[CSRF_HEADER] = session.csrf_token;
-      }
-
-      const response = await fetch(TUNNELS_ROUTE, {
-        method: "POST",
-        credentials: "include",
-        headers,
-        body: JSON.stringify(payload),
-      });
-      if (!response.ok) {
-        const message = await parseControlError(response, "Create tunnel failed");
-        throw new Error(message);
-      }
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["ui", "tunnels"] });
-      createForm.reset();
-      setCreateOpen(false);
-      setNotice("Tunnel created.");
     },
   });
 
@@ -505,7 +422,7 @@ export function App() {
           <div className="page-header">
             <h2>Tunnels ({allTunnels.length})</h2>
             <button type="button" onClick={() => setCreateOpen(true)}>
-              + Create Tunnel
+              + Create Tunnel (CLI)
             </button>
           </div>
 
@@ -574,46 +491,39 @@ export function App() {
       {createOpen ? (
         <section className="overlay">
           <div className="panel">
-            <h3>Create tunnel</h3>
-            <form
-              onSubmit={createForm.handleSubmit((values) => {
-                createMutation.mutate(values);
-              })}
-            >
-              <label htmlFor="create-name">Name</label>
-              <input id="create-name" {...createForm.register("name")} />
-              <p className="error-text">{createForm.formState.errors.name?.message}</p>
-
-              <label htmlFor="create-protocol">Protocol</label>
-              <select id="create-protocol" {...createForm.register("protocol")}>
-                <option value="http">HTTP</option>
-                <option value="tcp">TCP</option>
-              </select>
-
-              <label htmlFor="create-port">Destination port</label>
-              <input id="create-port" inputMode="numeric" {...createForm.register("destination_port")} />
-              <p className="error-text">{createForm.formState.errors.destination_port?.message}</p>
-
-              <label htmlFor="create-tunnel-id">Tunnel ID (optional)</label>
-              <input id="create-tunnel-id" {...createForm.register("tunnel_id")} />
-              <p className="error-text">{createForm.formState.errors.tunnel_id?.message}</p>
-
-              <div className="panel-actions">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCreateOpen(false);
-                    createForm.reset();
-                  }}
-                >
-                  Cancel
-                </button>
-                <button type="submit" disabled={createMutation.isPending}>
-                  Create Tunnel
-                </button>
-              </div>
-            </form>
-            {createMutation.error ? <p>{errorText(createMutation.error, "Create failed.")}</p> : null}
+            <h3>Create tunnels via grip CLI</h3>
+            <div className="instructions">
+              <p>
+                Tunnel creation from Edge UI is disabled. Use the `grip` CLI to create and connect
+                tunnels, then use this dashboard for visibility and deletion.
+              </p>
+              <ol>
+                <li>
+                  Authenticate your CLI: <code>grip login --token &lt;TOKEN&gt;</code>
+                </li>
+                <li>
+                  Create and connect an HTTP tunnel: <code>grip http 3000</code>
+                </li>
+                <li>
+                  Create and connect a TCP tunnel: <code>grip tcp 5432</code>
+                </li>
+              </ol>
+              <p>
+                Optional: reserve a specific tunnel ID with{" "}
+                <code>--tunnel-id 01khnmrv31bsawtp3k4t0p44dv</code>.
+              </p>
+              <p>After running the command, return here and click Refresh to load the tunnel list.</p>
+            </div>
+            <div className="panel-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateOpen(false);
+                }}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </section>
       ) : null}

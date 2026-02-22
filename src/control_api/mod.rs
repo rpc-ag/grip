@@ -171,6 +171,7 @@ pub fn router(state: ControlApiState) -> Router {
     let ui_api = ui_api_router(state.clone());
     Router::new()
         .nest("/ui/api", ui_api)
+        .route("/", axum::routing::any(ui_home_or_tunnel_root))
         .route("/ui", axum::routing::get(ui::ui_index))
         .route("/ui/", axum::routing::get(ui::ui_index))
         .route("/ui/*path", axum::routing::get(ui::ui_asset_or_index))
@@ -198,6 +199,37 @@ pub fn router(state: ControlApiState) -> Router {
         .fallback(axum::routing::any(proxy_tunnel_subdomain_request))
         .layer(CompressionLayer::new())
         .with_state(state)
+}
+
+async fn ui_home_or_tunnel_root(
+    State(state): State<ControlApiState>,
+    OriginalUri(original_uri): OriginalUri,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Some(tunnel_id) = tunnel_id_from_host_header(&headers, &state.tunnel_base_domain) {
+        return match proxy_tunnel_request(
+            &state,
+            tunnel_id,
+            String::from("/"),
+            original_uri,
+            method,
+            headers,
+            body,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(error) => error.into_response(),
+        };
+    }
+
+    if method == Method::GET || method == Method::HEAD {
+        return ui::ui_index().await;
+    }
+
+    StatusCode::NOT_FOUND.into_response()
 }
 
 pub fn ui_adapter_ready() -> bool {

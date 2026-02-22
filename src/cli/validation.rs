@@ -40,6 +40,7 @@ pub struct HttpConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TcpConfig {
     pub port: u16,
+    pub oneshot: bool,
     pub tunnel_id: Option<String>,
 }
 
@@ -127,6 +128,7 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
             };
             ValidatedCommand::Tcp(TcpConfig {
                 port: tcp.port,
+                oneshot: tcp.oneshot,
                 tunnel_id,
             })
         }

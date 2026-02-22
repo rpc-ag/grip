@@ -97,6 +97,26 @@ async fn edge_tunnel_proxy_forwards_path_query_method_and_body_to_local_service(
     assert!(body.contains("path=/from/host"));
     assert!(body.contains("query=mode=subdomain"));
 
+    let host_root_proxied = edge
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/?source=subdomain-root")
+                .header("host", format!("{}.grip.local", tunnel_id))
+                .body(Body::empty())
+                .expect("subdomain root proxied request should be valid"),
+        )
+        .await
+        .expect("subdomain root proxied request should complete");
+    assert_eq!(host_root_proxied.status(), StatusCode::OK);
+    let body = to_bytes(host_root_proxied.into_body(), usize::MAX)
+        .await
+        .expect("subdomain root proxied response body should be readable");
+    let body = std::str::from_utf8(&body).expect("subdomain root proxied response should be utf8");
+    assert!(body.contains("path=/"));
+    assert!(body.contains("query=source=subdomain-root"));
+
     let trailing_slash = edge
         .oneshot(
             Request::builder()

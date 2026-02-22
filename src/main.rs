@@ -23,6 +23,10 @@ const AUTH_TOKEN_ENV: &str = "GRIP_TOKEN";
 const AUTH_TOKEN_FILE_ENV: &str = "GRIP_AUTH_TOKEN_FILE";
 const TUNNEL_BASE_DOMAIN_ENV: &str = "GRIP_TUNNEL_BASE_DOMAIN";
 const DEFAULT_TUNNEL_BASE_DOMAIN: &str = "grip.local";
+const HTTP_EDGE_HEARTBEAT_INTERVAL_MS_ENV: &str = "GRIP_HTTP_EDGE_HEARTBEAT_INTERVAL_MS";
+const DEFAULT_HTTP_EDGE_HEARTBEAT_INTERVAL_MS: u64 = 5_000;
+const TCP_EDGE_HEARTBEAT_INTERVAL_MS_ENV: &str = "GRIP_TCP_EDGE_HEARTBEAT_INTERVAL_MS";
+const DEFAULT_TCP_EDGE_HEARTBEAT_INTERVAL_MS: u64 = 5_000;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -85,29 +89,16 @@ async fn run() -> Result<(), GripError> {
         }
         ValidatedCommand::Tcp(tcp) => {
             let token = load_auth_token()?;
-            let idempotency_key = unique_idempotency_key(
-                "tcp-create",
-                &[
-                    tcp.port.to_string(),
-                    tcp.tunnel_id.clone().unwrap_or_default(),
-                ],
-            );
-            let created = edge
-                .create_tunnel(
-                    &token,
-                    &idempotency_key,
-                    CreateTunnelRequest {
-                        tunnel_id: tcp.tunnel_id.clone(),
-                        name: format!("tcp-{}", tcp.port),
-                        protocol: TunnelProtocol::Tcp,
-                        destination_port: tcp.port,
-                    },
-                )
-                .await?;
-            println!(
-                "tcp tunnel created: id={} name={} local_port={}",
-                created.id, created.name, created.destination_port
-            );
+            if tcp.oneshot {
+                let created =
+                    create_tcp_tunnel(&edge, &token, tcp.port, tcp.tunnel_id.as_deref()).await?;
+                println!(
+                    "tcp tunnel created: id={} name={} local_port={}",
+                    created.id, created.name, created.destination_port
+                );
+            } else {
+                run_tcp_tunnel_session(&edge, &token, tcp.port, tcp.tunnel_id.as_deref()).await?;
+            }
         }
         ValidatedCommand::Status(status) => {
             let snapshot = StatusSnapshot::sample();
@@ -125,6 +116,7 @@ async fn run() -> Result<(), GripError> {
     Ok(())
 }
 
+#[derive(Clone)]
 struct EdgeClient {
     base_url: String,
     http: reqwest::Client,
@@ -174,6 +166,15 @@ impl EdgeClient {
 
         let created: EdgeCreateTunnelResponse = decode_response(response, url).await?;
         Ok(created.tunnel)
+    }
+
+    async fn list_tunnels(&self, token: &str) -> Result<Vec<Tunnel>, GripError> {
+        let url = format!("{}/v1/tunnels", self.base_url);
+        let response = self
+            .send_with_retry("GET", &url, || self.http.get(&url).bearer_auth(token))
+            .await?;
+        let listed: EdgeListTunnelsResponse = decode_response(response, url).await?;
+        Ok(listed.tunnels)
     }
 
     async fn delete_tunnel(
@@ -285,6 +286,32 @@ async fn create_http_tunnel(
     .await
 }
 
+async fn create_tcp_tunnel(
+    edge: &EdgeClient,
+    token: &str,
+    local_port: u16,
+    tunnel_id: Option<&str>,
+) -> Result<Tunnel, GripError> {
+    let idempotency_key = unique_idempotency_key(
+        "tcp-create",
+        &[
+            local_port.to_string(),
+            tunnel_id.unwrap_or_default().to_string(),
+        ],
+    );
+    edge.create_tunnel(
+        token,
+        &idempotency_key,
+        CreateTunnelRequest {
+            tunnel_id: tunnel_id.map(ToOwned::to_owned),
+            name: format!("tcp-{}", local_port),
+            protocol: TunnelProtocol::Tcp,
+            destination_port: local_port,
+        },
+    )
+    .await
+}
+
 async fn decode_response<T>(response: reqwest::Response, url: String) -> Result<T, GripError>
 where
     T: DeserializeOwned,
@@ -387,16 +414,37 @@ async fn run_http_relay_session(
             })
             .await
     });
+    let mut edge_heartbeat = tokio::time::interval(http_edge_heartbeat_interval());
+    edge_heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    edge_heartbeat.tick().await;
 
-    tokio::select! {
-        signal = tokio::signal::ctrl_c() => {
-            signal.map_err(|source| CliRuntimeError::SignalWaitFailed { source })?;
-        }
-        relay_outcome = &mut relay_task => {
-            let relay_outcome =
-                relay_outcome.map_err(|source| CliRuntimeError::HttpRelayJoinFailed { source })?;
-            relay_outcome.map_err(|source| CliRuntimeError::HttpRelayServeFailed { source })?;
-            return Err(CliRuntimeError::HttpRelayStoppedUnexpectedly.into());
+    loop {
+        tokio::select! {
+            signal = tokio::signal::ctrl_c() => {
+                signal.map_err(|source| CliRuntimeError::SignalWaitFailed { source })?;
+                break;
+            }
+            relay_outcome = &mut relay_task => {
+                let relay_outcome =
+                    relay_outcome.map_err(|source| CliRuntimeError::HttpRelayJoinFailed { source })?;
+                relay_outcome.map_err(|source| CliRuntimeError::HttpRelayServeFailed { source })?;
+                return Err(CliRuntimeError::HttpRelayStoppedUnexpectedly.into());
+            }
+            _ = edge_heartbeat.tick() => {
+                if let Err(error) = ensure_http_tunnel_registered(
+                    edge,
+                    token,
+                    local_port,
+                    relay_port,
+                    path,
+                    &created.id,
+                ).await {
+                    eprintln!(
+                        "warning: tunnel heartbeat check failed for {}: {}",
+                        created.id, error
+                    );
+                }
+            }
         }
     }
 
@@ -417,6 +465,59 @@ async fn run_http_relay_session(
         );
     } else {
         println!("http tunnel deleted: id={}", created.id);
+    }
+
+    Ok(())
+}
+
+async fn run_tcp_tunnel_session(
+    edge: &EdgeClient,
+    token: &str,
+    local_port: u16,
+    tunnel_id: Option<&str>,
+) -> Result<(), GripError> {
+    let created = create_tcp_tunnel(edge, token, local_port, tunnel_id).await?;
+    println!(
+        "tcp tunnel created: id={} name={} local_port={}",
+        created.id, created.name, created.destination_port
+    );
+    println!(
+        "tcp session active: control-plane heartbeat enabled for local_port={} (Ctrl-C to stop)",
+        local_port
+    );
+
+    let mut edge_heartbeat = tokio::time::interval(tcp_edge_heartbeat_interval());
+    edge_heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    edge_heartbeat.tick().await;
+
+    loop {
+        tokio::select! {
+            signal = tokio::signal::ctrl_c() => {
+                signal.map_err(|source| CliRuntimeError::SignalWaitFailed { source })?;
+                break;
+            }
+            _ = edge_heartbeat.tick() => {
+                if let Err(error) = ensure_tcp_tunnel_registered(edge, token, local_port, &created.id).await {
+                    eprintln!(
+                        "warning: tcp tunnel heartbeat check failed for {}: {}",
+                        created.id, error
+                    );
+                }
+            }
+        }
+    }
+
+    let delete_idempotency_key = unique_idempotency_key("tcp-delete", &[created.id.clone()]);
+    if let Err(error) = edge
+        .delete_tunnel(token, &delete_idempotency_key, &created.id)
+        .await
+    {
+        eprintln!(
+            "warning: failed to delete tcp tunnel {} on shutdown: {}",
+            created.id, error
+        );
+    } else {
+        println!("tcp tunnel deleted: id={}", created.id);
     }
 
     Ok(())
@@ -484,6 +585,57 @@ async fn relay_http_request(
         .map_err(|_| StatusCode::BAD_GATEWAY)
 }
 
+async fn ensure_http_tunnel_registered(
+    edge: &EdgeClient,
+    token: &str,
+    local_port: u16,
+    relay_port: u16,
+    path: &str,
+    tunnel_id: &str,
+) -> Result<(), GripError> {
+    let tunnels = edge.list_tunnels(token).await?;
+    let is_registered = tunnels.iter().any(|tunnel| tunnel.id == tunnel_id);
+    if is_registered {
+        return Ok(());
+    }
+
+    eprintln!(
+        "[edge] tunnel {} is not registered on control plane, reconnecting",
+        tunnel_id
+    );
+    let recreated =
+        create_http_tunnel(edge, token, local_port, relay_port, path, Some(tunnel_id)).await?;
+    println!(
+        "http tunnel reconnected: id={} name={} local_port={} relay_port={}",
+        recreated.id, recreated.name, local_port, relay_port
+    );
+    Ok(())
+}
+
+async fn ensure_tcp_tunnel_registered(
+    edge: &EdgeClient,
+    token: &str,
+    local_port: u16,
+    tunnel_id: &str,
+) -> Result<(), GripError> {
+    let tunnels = edge.list_tunnels(token).await?;
+    let is_registered = tunnels.iter().any(|tunnel| tunnel.id == tunnel_id);
+    if is_registered {
+        return Ok(());
+    }
+
+    eprintln!(
+        "[edge] tcp tunnel {} is not registered on control plane, reconnecting",
+        tunnel_id
+    );
+    let recreated = create_tcp_tunnel(edge, token, local_port, Some(tunnel_id)).await?;
+    println!(
+        "tcp tunnel reconnected: id={} name={} local_port={}",
+        recreated.id, recreated.name, local_port
+    );
+    Ok(())
+}
+
 fn uri_path_and_query(uri: &Uri) -> String {
     uri.path_and_query()
         .map(|path_and_query| path_and_query.as_str().to_string())
@@ -508,6 +660,11 @@ fn is_retriable_edge_error(error: &reqwest::Error) -> bool {
 #[derive(Debug, Deserialize)]
 struct EdgeCreateTunnelResponse {
     tunnel: Tunnel,
+}
+
+#[derive(Debug, Deserialize)]
+struct EdgeListTunnelsResponse {
+    tunnels: Vec<Tunnel>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -610,4 +767,22 @@ fn unique_idempotency_key(prefix: &str, fields: &[String]) -> String {
         format!("-{}", fields.join("-"))
     };
     format!("grip-{prefix}{suffix}-{nanos}")
+}
+
+fn http_edge_heartbeat_interval() -> Duration {
+    env::var(HTTP_EDGE_HEARTBEAT_INTERVAL_MS_ENV)
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .map(Duration::from_millis)
+        .unwrap_or_else(|| Duration::from_millis(DEFAULT_HTTP_EDGE_HEARTBEAT_INTERVAL_MS))
+}
+
+fn tcp_edge_heartbeat_interval() -> Duration {
+    env::var(TCP_EDGE_HEARTBEAT_INTERVAL_MS_ENV)
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .map(Duration::from_millis)
+        .unwrap_or_else(|| Duration::from_millis(DEFAULT_TCP_EDGE_HEARTBEAT_INTERVAL_MS))
 }
