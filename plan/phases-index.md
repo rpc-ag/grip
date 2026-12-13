@@ -13,6 +13,8 @@ CTO implementation playbook for task execution: [task-implementation-notes-2026-
 | Phase 03 — Introspection + Observability | [phase-03-introspection-observability.md](./phase-03-introspection-observability.md) | [phase-03-introspection-observability-expanded.md](./phase-03-introspection-observability-expanded.md) | Adds bounded introspection/decode visibility, cardinality-safe telemetry policy, latency attribution, deterministic chaos mode, internal event logging, and property/fuzz hardening with release budgets. |
 | Phase 04 — Perfect OSS Alternative (Target-State) | [phase-04-perfect-oss-alternative.md](./phase-04-perfect-oss-alternative.md) | [phase-04-perfect-oss-alternative-expanded.md](./phase-04-perfect-oss-alternative-expanded.md) | Captures the long-horizon path to exceed ngrok with multi-region consistency contracts, process-isolated plugins, idempotent control-plane APIs, governance, migration tooling, and operational excellence. |
 
+| Phase 05 — Browser SSH Sharing (Draft) | [phase-05-browser-ssh-sharing.md](./phase-05-browser-ssh-sharing.md) | Draft | Outlines a local agent, browser terminal, owner watcher, and consent-aware command visibility. |
+
 ## Phase References
 
 - Phase 01 actor ownership and locking contract: [ADR 0006 - Actor Ownership and Locking Rules](../docs/adr/0006-actor-ownership-and-locking-rules.md)
