@@ -41,8 +41,8 @@ internet.
 
 1. Run `grip ssh [--cwd ./project] [--docker <container>] [--ssh user@host]`.
 2. Grip checks the target, starts the local agent/PTY, creates an expiring
-   share, copies the URL to the clipboard, prints a QR code, and shows a
-   countdown.
+   share at `https://<share-id>.rpc.ag/`, copies the URL to the clipboard,
+   prints a QR code, and shows a countdown.
 3. The local owner CLI becomes a session dashboard with participant count,
    latency, connection state, `[W]atch`, `[T]ake control`, and `[K]ill` actions.
 4. Optionally use `--approve` so every participant waits in a lobby until the
