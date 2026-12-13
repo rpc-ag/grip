@@ -18,6 +18,7 @@ fn tls_strategy_doc_and_artifacts_are_runnable_for_dev_and_staging() {
     let caddyfile =
         fs::read_to_string("deploy/tls/Caddyfile").expect("caddyfile should be present");
     assert!(caddyfile.contains("reverse_proxy grip-edge:8787"));
+    assert!(caddyfile.contains("versions h2c"));
     assert!(caddyfile.contains("tls /certs/dev-cert.pem /certs/dev-key.pem"));
 
     let compose = fs::read_to_string("deploy/tls/docker-compose.tls.yml")

@@ -1,6 +1,6 @@
-use axum::body::{Body, Bytes};
+use axum::body::Body;
 use axum::extract::{OriginalUri, State};
-use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::Response;
 use axum::routing::any;
 use axum::Router;
@@ -9,6 +9,7 @@ use grip::cli::validation::{validate, ValidatedCommand};
 use grip::cli::Cli;
 use grip::control_api::{CreateTunnelRequest, Tunnel, TunnelProtocol};
 use grip::error::{CliRuntimeError, GripError};
+use grip::http_proxy::HttpForwarder;
 use grip::runtime::task::spawn_task;
 use grip::status::{render_live, render_plain, StatusSnapshot};
 use miette::Report;
@@ -357,7 +358,7 @@ async fn decode_empty_response(response: reqwest::Response, url: String) -> Resu
 #[derive(Clone)]
 struct HttpRelayState {
     upstream_base_url: String,
-    http: reqwest::Client,
+    forwarder: HttpForwarder,
 }
 
 async fn run_http_relay_session(
@@ -403,7 +404,7 @@ async fn run_http_relay_session(
         .route("/*tail", any(relay_http_request))
         .with_state(HttpRelayState {
             upstream_base_url: format!("http://127.0.0.1:{local_port}"),
-            http: reqwest::Client::new(),
+            forwarder: HttpForwarder::new(),
         });
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
@@ -528,7 +529,7 @@ async fn relay_http_request(
     OriginalUri(original_uri): OriginalUri,
     method: Method,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Result<Response, StatusCode> {
     let target_url = format!(
         "{}{}",
@@ -537,15 +538,12 @@ async fn relay_http_request(
     );
     let method_name = method.as_str().to_string();
     let started = Instant::now();
-    let mut upstream_request = state.http.request(method, &target_url).body(body);
-    for (name, value) in &headers {
-        if name == header::HOST || is_hop_by_hop_header(name.as_str()) {
-            continue;
-        }
-        upstream_request = upstream_request.header(name, value);
-    }
-
-    let upstream_response = match upstream_request.send().await {
+    let target_uri = target_url.parse().map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let upstream_response = match state
+        .forwarder
+        .forward(method, target_uri, &headers, body)
+        .await
+    {
         Ok(response) => response,
         Err(source) => {
             eprintln!(
@@ -558,8 +556,7 @@ async fn relay_http_request(
             return Err(StatusCode::BAD_GATEWAY);
         }
     };
-    let status = StatusCode::from_u16(upstream_response.status().as_u16())
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let status = upstream_response.status();
     eprintln!(
         "[relay] {} {} -> {} ({} ms)",
         method_name,
@@ -568,21 +565,7 @@ async fn relay_http_request(
         started.elapsed().as_millis()
     );
 
-    let mut response_builder = Response::builder().status(status);
-    for (name, value) in upstream_response.headers() {
-        if is_hop_by_hop_header(name.as_str()) {
-            continue;
-        }
-        response_builder = response_builder.header(name.as_str(), value.as_bytes());
-    }
-
-    let response_body = upstream_response
-        .bytes()
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;
-    response_builder
-        .body(Body::from(response_body))
-        .map_err(|_| StatusCode::BAD_GATEWAY)
+    Ok(upstream_response)
 }
 
 async fn ensure_http_tunnel_registered(
@@ -640,17 +623,6 @@ fn uri_path_and_query(uri: &Uri) -> String {
     uri.path_and_query()
         .map(|path_and_query| path_and_query.as_str().to_string())
         .unwrap_or_else(|| "/".to_string())
-}
-
-fn is_hop_by_hop_header(name: &str) -> bool {
-    name.eq_ignore_ascii_case("connection")
-        || name.eq_ignore_ascii_case("keep-alive")
-        || name.eq_ignore_ascii_case("proxy-authenticate")
-        || name.eq_ignore_ascii_case("proxy-authorization")
-        || name.eq_ignore_ascii_case("te")
-        || name.eq_ignore_ascii_case("trailer")
-        || name.eq_ignore_ascii_case("transfer-encoding")
-        || name.eq_ignore_ascii_case("upgrade")
 }
 
 fn is_retriable_edge_error(error: &reqwest::Error) -> bool {

@@ -5,6 +5,7 @@ use crate::domain::id::RequestId;
 use crate::endpoint_policy::{
     self, EndpointAuditAction, EndpointAuditEvent, EndpointPolicyError, ExistingEndpoint,
 };
+use crate::http_proxy::HttpForwarder;
 use crate::metrics::{record_ui_action_metric, record_ui_request_metric};
 use crate::runtime::observability::{emit_structured_log_event, StructuredLogContext};
 use axum::extract::OriginalUri;
@@ -12,7 +13,7 @@ use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::{body::Bytes, Json, Router};
+use axum::{body::Body, Json, Router};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use miette::Diagnostic;
 use serde::{Deserialize, Serialize};
@@ -47,6 +48,7 @@ pub struct ControlApiState {
     store: Arc<Mutex<ControlStore>>,
     tunnel_forward_host: String,
     tunnel_base_domain: String,
+    http_forwarder: HttpForwarder,
     ui_cors_allowed_origins: Vec<String>,
 }
 
@@ -141,6 +143,7 @@ impl ControlApiState {
             })),
             tunnel_forward_host: tunnel_forward_host.into(),
             tunnel_base_domain: normalize_tunnel_base_domain(tunnel_base_domain.into()),
+            http_forwarder: HttpForwarder::new(),
             ui_cors_allowed_origins: Vec::new(),
         }
     }
@@ -206,7 +209,7 @@ async fn ui_home_or_tunnel_root(
     OriginalUri(original_uri): OriginalUri,
     method: Method,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Response {
     if let Some(tunnel_id) = tunnel_id_from_host_header(&headers, &state.tunnel_base_domain) {
         return match proxy_tunnel_request(
@@ -1196,7 +1199,7 @@ async fn proxy_tunnel_subdomain_request(
     OriginalUri(original_uri): OriginalUri,
     method: Method,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Response {
     let Some(tunnel_id) = tunnel_id_from_host_header(&headers, &state.tunnel_base_domain) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -1225,7 +1228,7 @@ async fn proxy_tunnel_root_request(
     OriginalUri(original_uri): OriginalUri,
     method: Method,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Result<Response, ControlApiError> {
     proxy_tunnel_request(
         &state,
@@ -1245,7 +1248,7 @@ async fn proxy_tunnel_path_request(
     OriginalUri(original_uri): OriginalUri,
     method: Method,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Result<Response, ControlApiError> {
     proxy_tunnel_request(
         &state,
@@ -1266,7 +1269,7 @@ async fn proxy_tunnel_request(
     original_uri: axum::http::Uri,
     method: Method,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Result<Response, ControlApiError> {
     let tunnel = {
         let store = state
@@ -1299,49 +1302,14 @@ async fn proxy_tunnel_request(
         "http://{}:{}{}{}",
         state.tunnel_forward_host, tunnel.destination_port, path, query_suffix
     );
-
-    let client = reqwest::Client::new();
-    let mut upstream_request = client.request(method, &target_url).body(body);
-    for (name, value) in &headers {
-        if name == header::HOST || is_hop_by_hop_header(name.as_str()) {
-            continue;
-        }
-        upstream_request = upstream_request.header(name, value);
-    }
-
-    let upstream_response = upstream_request
-        .send()
+    let target_uri = target_url
+        .parse()
+        .map_err(|_| ControlApiError::TunnelForwardFailed)?;
+    state
+        .http_forwarder
+        .forward(method, target_uri, &headers, body)
         .await
-        .map_err(|_| ControlApiError::TunnelForwardFailed)?;
-    let status = StatusCode::from_u16(upstream_response.status().as_u16())
-        .map_err(|_| ControlApiError::TunnelForwardFailed)?;
-
-    let mut response_builder = Response::builder().status(status);
-    for (name, value) in upstream_response.headers() {
-        if is_hop_by_hop_header(name.as_str()) {
-            continue;
-        }
-        response_builder = response_builder.header(name.as_str(), value.as_bytes());
-    }
-
-    let response_body = upstream_response
-        .bytes()
-        .await
-        .map_err(|_| ControlApiError::TunnelForwardFailed)?;
-    response_builder
-        .body(axum::body::Body::from(response_body))
         .map_err(|_| ControlApiError::TunnelForwardFailed)
-}
-
-fn is_hop_by_hop_header(name: &str) -> bool {
-    name.eq_ignore_ascii_case("connection")
-        || name.eq_ignore_ascii_case("keep-alive")
-        || name.eq_ignore_ascii_case("proxy-authenticate")
-        || name.eq_ignore_ascii_case("proxy-authorization")
-        || name.eq_ignore_ascii_case("te")
-        || name.eq_ignore_ascii_case("trailer")
-        || name.eq_ignore_ascii_case("transfer-encoding")
-        || name.eq_ignore_ascii_case("upgrade")
 }
 
 fn status_code_from_response_result(result: &Result<Response, ControlApiError>) -> StatusCode {

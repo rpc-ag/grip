@@ -104,6 +104,10 @@ $DEPLOY_CONTROL_DOMAIN, *.$DEPLOY_TUNNEL_BASE_DOMAIN {
         header_up X-Forwarded-Host {host}
         header_up X-Forwarded-Proto {scheme}
         header_up X-Forwarded-For {remote_host}
+
+        transport http {
+            versions h2c
+        }
     }
 }
 EOF

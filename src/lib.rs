@@ -3,6 +3,7 @@ pub mod control_api;
 pub mod domain;
 pub mod endpoint_policy;
 pub mod error;
+pub mod http_proxy;
 pub mod ingress;
 pub mod introspection;
 pub mod metrics;

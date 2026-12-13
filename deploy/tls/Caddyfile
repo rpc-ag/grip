@@ -1,4 +1,8 @@
 :443 {
     tls /certs/dev-cert.pem /certs/dev-key.pem
-    reverse_proxy grip-edge:8787
+    reverse_proxy grip-edge:8787 {
+        transport http {
+            versions h2c
+        }
+    }
 }

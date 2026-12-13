@@ -4,6 +4,7 @@ This guide documents a production deployment pattern for `grip-edge` using:
 
 - native `grip-edge` binary managed by `systemd`
 - Caddy for TLS termination and wildcard subdomain routing
+- Caddy HTTP/2 cleartext (`h2c`) upstream to preserve gRPC semantics
 - wildcard DNS so `<tunnel-id>.<base-domain>` resolves automatically
 
 ## Scope
@@ -20,6 +21,7 @@ This guide documents a production deployment pattern for `grip-edge` using:
   - `grip.example.com` for control API (`/v1/...`) and health checks.
   - `*.grip.example.com` for tunnel forwarding.
 - `GRIP_TUNNEL_BASE_DOMAIN` must match the wildcard base domain (`grip.example.com` in this example).
+- For gRPC, the local upstream service must accept HTTP/2 cleartext (`h2c`) on its configured port.
 
 ## Prerequisites
 
@@ -153,9 +155,16 @@ grip.example.com {
   reverse_proxy 127.0.0.1:8787 {
     header_up X-Forwarded-Proto {scheme}
     header_up X-Forwarded-For {remote_host}
+    transport http {
+      versions h2c
+    }
   }
 }
 ```
+
+The edge forwards requests with `application/grpc` over HTTP/2 cleartext and
+preserves response trailers such as `grpc-status`. gRPC-Web and TLS between
+the edge and the local upstream are not supported yet.
 
 ## 6. Verify End-to-End
 

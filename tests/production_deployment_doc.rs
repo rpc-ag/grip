@@ -19,10 +19,12 @@ fn production_deployment_guide_covers_systemd_caddy_and_wildcard_subdomains() {
     assert!(doc.contains("https://grip.example.com/v1/tokens/validate"));
     assert!(doc.contains("https://01khnmrv31bsawtp3k4t0p44dv.grip.example.com/"));
     assert!(doc.contains("control-plane tunnel state is in-memory"));
+    assert!(doc.contains("Caddy HTTP/2 cleartext (`h2c`) upstream"));
 
     assert!(caddy.contains("grip.example.com, *.grip.example.com"));
     assert!(caddy.contains("reverse_proxy 127.0.0.1:8787"));
     assert!(caddy.contains("header_up Host {host}"));
+    assert!(caddy.contains("versions h2c"));
     assert!(caddy.contains("tls {"));
 
     assert!(unit.contains("EnvironmentFile=/etc/grip/grip-edge.env"));

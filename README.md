@@ -69,7 +69,12 @@ for configuration and `make deploy` details.
   forwards to a configured host and port, so a self-hosted edge must be able
   to reach the relay directly. Arbitrary clients behind NAT are not supported
   by the current transport path.
+- gRPC calls are proxied over HTTP/2 cleartext (`h2c`) to the configured local
+  upstream, including response trailers. The local gRPC server must accept
+  `h2c`; gRPC-Web and TLS from edge to upstream are not supported yet. See
+  [`docs/grpc-support.md`](docs/grpc-support.md) for proxy and Cloudflare
+  settings.
 - TCP tunnel lifecycle commands exist, but edge forwarding currently supports
-  HTTP only.
+  HTTP and gRPC only.
 
 For architecture, API contracts, and operations notes, see [`docs/`](docs/).
