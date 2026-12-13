@@ -478,6 +478,16 @@ fn show_qr(url: &str) {
     }
 }
 
+fn print_ssh_share_details(url: &str, expires_at_unix: u64, copy_to_clipboard: bool) {
+    println!("Grip SSH share: {url}");
+    println!("Expires at unix time {expires_at_unix}");
+    if copy_to_clipboard && copy_share_url(url) {
+        println!("Share URL copied to clipboard.");
+    }
+    show_qr(url);
+    eprintln!("Warning: this shell has your user-level access. Share only with people you trust.");
+}
+
 async fn run_ssh_share_session(
     edge: &EdgeClient,
     token: &str,
@@ -523,13 +533,7 @@ async fn run_ssh_share_session(
         created.join_token,
         URL_SAFE_NO_PAD.encode(key)
     );
-    println!("Grip SSH share: {share_url}");
-    println!("Expires at unix time {}", created.expires_at_unix);
-    if copy_share_url(&share_url) {
-        println!("Share URL copied to clipboard.");
-    }
-    show_qr(&share_url);
-    eprintln!("Warning: this shell has your user-level access. Share only with people you trust.");
+    print_ssh_share_details(&share_url, created.expires_at_unix, true);
     let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     let terminal_guard = match RawTerminalGuard::enter(interactive) {
         Ok(guard) => guard,
@@ -539,6 +543,12 @@ async fn run_ssh_share_session(
             return Err(error);
         }
     };
+    // The alternate screen hides the normal terminal scrollback. Repeat the
+    // URL and QR inside the live watcher so they remain available while the
+    // share is running; the copy above remains in the normal screen after exit.
+    if interactive {
+        print_ssh_share_details(&share_url, created.expires_at_unix, false);
+    }
     let display = terminal_display_channel();
     let mut events = local_terminal_events(interactive);
     let mut cipher = SessionCipher::new(&key, share_id, 0, 1)
