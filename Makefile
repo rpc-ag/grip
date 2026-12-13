@@ -22,18 +22,16 @@ DELETE_IDEMPOTENCY_KEY ?= make-$(TUNNEL_ID)-delete-1
 
 .PHONY: help env-init up down restart ps logs health token-validate api-create api-list api-delete quickstart
 .PHONY: status status-live run-edge fmt clippy test test-e2e test-all phase-checks
-.PHONY: deploy-prod-check build-edge-release deploy-prod-binary deploy-prod-caddy deploy-prod
+.PHONY: deploy deploy-prod
 
 DEPLOY_SERVER ?=
 DEPLOY_USER ?= root
-DEPLOY_TARGET := $(DEPLOY_USER)@$(DEPLOY_SERVER)
-DEPLOY_STAGE_DIR ?= /tmp
-REMOTE_EDGE_BIN ?= /usr/local/bin/grip-edge
-LOCAL_EDGE_BIN ?= target/release/grip-edge
-LOCAL_CADDY_CONFIG ?= deploy/caddy/Caddyfile.production.example
-REMOTE_CADDY_CONFIG ?= /etc/caddy/grip.Caddyfile
-REMOTE_STAGE_EDGE_BIN := $(DEPLOY_STAGE_DIR)/grip-edge
-REMOTE_STAGE_CADDY_CONFIG := $(DEPLOY_STAGE_DIR)/grip.Caddyfile
+DEPLOY_SEED_OWNER_ID ?= grip-owner
+DEPLOY_TUNNEL_BASE_DOMAIN ?=
+DEPLOY_CONTROL_DOMAIN ?=
+DEPLOY_FORWARD_HOST ?= 127.0.0.1
+export DEPLOY_SERVER DEPLOY_USER DEPLOY_SEED_OWNER_ID DEPLOY_TUNNEL_BASE_DOMAIN DEPLOY_CONTROL_DOMAIN DEPLOY_FORWARD_HOST
+export GRIP_SEED_TOKEN CLOUDFLARE_API_TOKEN
 
 help: ## Show available targets.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage: make <target>\n\nTargets:\n"} /^[a-zA-Z0-9_.-]+:.*##/ {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -141,30 +139,7 @@ phase-checks: ## Run all phase check scripts in scripts/.
 		echo "No phase check scripts found"; \
 	fi
 
-deploy-prod-check: ## Validate required deploy variables/files before upload.
-	@if [ -z "$(DEPLOY_SERVER)" ]; then \
-		echo "Usage: make deploy-prod DEPLOY_SERVER=<host-or-ip> [DEPLOY_USER=root]"; \
-		exit 1; \
-	fi
-	@if [ ! -f "$(LOCAL_CADDY_CONFIG)" ]; then \
-		echo "Missing LOCAL_CADDY_CONFIG: $(LOCAL_CADDY_CONFIG)"; \
-		exit 1; \
-	fi
+deploy: ## Provision systemd grip-edge on the configured deployment host.
+	bash scripts/deploy.sh
 
-build-edge-release: ## Build grip-edge release binary for production deploy.
-	cargo build --release --bin grip-edge
-
-deploy-prod-binary: deploy-prod-check build-edge-release ## Upload and install grip-edge binary on remote host.
-	@echo "Uploading $(LOCAL_EDGE_BIN) to $(DEPLOY_TARGET)..."
-	scp "$(LOCAL_EDGE_BIN)" "$(DEPLOY_TARGET):$(REMOTE_STAGE_EDGE_BIN)"
-	@echo "Installing $(REMOTE_EDGE_BIN) and restarting grip-edge..."
-	ssh "$(DEPLOY_TARGET)" 'sudo mv "$(REMOTE_STAGE_EDGE_BIN)" "$(REMOTE_EDGE_BIN)" && sudo chmod 0755 "$(REMOTE_EDGE_BIN)" && sudo systemctl daemon-reload && sudo systemctl restart grip-edge && sudo systemctl status grip-edge --no-pager'
-
-deploy-prod-caddy: deploy-prod-check ## Upload and install grip caddy config on remote host.
-	@echo "Uploading $(LOCAL_CADDY_CONFIG) to $(DEPLOY_TARGET)..."
-	scp "$(LOCAL_CADDY_CONFIG)" "$(DEPLOY_TARGET):$(REMOTE_STAGE_CADDY_CONFIG)"
-	@echo "Installing $(REMOTE_CADDY_CONFIG) and reloading caddy..."
-	ssh "$(DEPLOY_TARGET)" 'sudo mv "$(REMOTE_STAGE_CADDY_CONFIG)" "$(REMOTE_CADDY_CONFIG)" && sudo chmod 0644 "$(REMOTE_CADDY_CONFIG)" && sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy && sudo systemctl status caddy --no-pager'
-
-deploy-prod: deploy-prod-binary deploy-prod-caddy ## Build + upload grip-edge binary and caddy config to production host.
-	@echo "Deployment completed for $(DEPLOY_TARGET)"
+deploy-prod: deploy ## Backward-compatible alias for `make deploy`.

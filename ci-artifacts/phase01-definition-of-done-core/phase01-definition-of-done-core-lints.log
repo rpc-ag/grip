@@ -1,4 +1,4 @@
-    Checking grip v0.1.0 (/Users/tufan/go/src/github.com/rpc-ag/grip)
+    Checking grip v0.1.0 (/workspace/grip)
 error: used `expect()` on a `Result` value
    --> src/domain/budget_alarm_governance.rs:242:9
     |

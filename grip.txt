@@ -1,7 +1,7 @@
 Grip Codebase Scan for Landing Page Planning
 
 Date: 2026-02-19
-Repo: /Users/tufan/go/src/github.com/rpc-ag/grip
+Repo: /workspace/grip
 
 1) What Grip does
 

@@ -28,6 +28,27 @@ This guide documents a production deployment pattern for `grip-edge` using:
 - Open inbound ports `80/tcp` and `443/tcp` to the Caddy host.
 - `grip-edge` binary built and installed at `/usr/local/bin/grip-edge`.
 
+## Deploy using local settings
+
+Keep deployment-specific host, domain, and credentials in the ignored local
+`.env` file. Set `DEPLOY_SERVER`, `DEPLOY_CONTROL_DOMAIN`,
+`DEPLOY_TUNNEL_BASE_DOMAIN`, and `CLOUDFLARE_API_TOKEN` with DNS edit access
+for the zone, then run from the repository root:
+
+```bash
+make deploy
+```
+
+This builds a Linux x86_64 edge binary, installs `grip-edge` and Caddy,
+configures wildcard TLS through Cloudflare DNS, enables both systemd services,
+and checks the control hostname over HTTPS. `make deploy-prod` remains an
+alias. The edge binds to `127.0.0.1:8787`; Caddy preserves the tunnel Host
+header and serves the control hostname plus one-label wildcard hosts. Create
+DNS records for the control hostname and `*.<DEPLOY_TUNNEL_BASE_DOMAIN>` that
+point to the edge server. A production seed token is generated once and stored
+with owner-only permissions in `.deploy/grip-seed-token`; keep that file
+private. You can instead set `GRIP_SEED_TOKEN` to your own value in `.env`.
+
 ## 1. Install Binary and Runtime User
 
 ```bash
