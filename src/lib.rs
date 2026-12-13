@@ -12,5 +12,6 @@ pub mod persistence;
 pub mod profile;
 pub mod reconnect;
 pub mod runtime;
+pub mod ssh_share;
 pub mod status;
 pub mod transport;

@@ -41,7 +41,8 @@ async fn ui_index_route_serves_embedded_shell() {
         .expect("response body should be readable");
     let html = String::from_utf8_lossy(&body);
     assert!(html.contains("Grip Edge UI"));
-    assert!(html.contains("Edge UI shell"));
+    assert!(html.contains("id=\"root\""));
+    assert!(html.contains("name=\"grip-ssh-share-id\""));
 }
 
 #[tokio::test]
@@ -107,11 +108,30 @@ async fn ui_pages_include_clickjacking_protection_headers() {
 
 #[tokio::test]
 async fn ui_assets_route_serves_embedded_javascript() {
-    let response = app()
+    let app = app();
+    let index = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/ui")
+                .body(Body::empty())
+                .expect("request should be valid"),
+        )
+        .await
+        .expect("index request should succeed");
+    let index_body = to_bytes(index.into_body(), usize::MAX)
+        .await
+        .expect("index body should be readable");
+    let html = String::from_utf8_lossy(&index_body);
+    let marker = "src=\"";
+    let start = html.find(marker).expect("script src should exist") + marker.len();
+    let tail = &html[start..];
+    let script_path = &tail[..tail.find('"').expect("script src should terminate")];
+    let response = app
         .oneshot(
             Request::builder()
                 .method(Method::GET)
-                .uri("/ui/assets/app.js")
+                .uri(script_path)
                 .body(Body::empty())
                 .expect("request should be valid"),
         )
@@ -134,7 +154,8 @@ async fn ui_assets_route_serves_embedded_javascript() {
         .await
         .expect("response body should be readable");
     let javascript = String::from_utf8_lossy(&body);
-    assert!(javascript.contains("Edge UI shell loaded"));
+    assert!(javascript.contains("Bearer Token"));
+    assert!(javascript.contains("Grip SSH"));
 }
 
 #[tokio::test]

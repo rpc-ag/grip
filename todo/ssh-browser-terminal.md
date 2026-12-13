@@ -1,7 +1,9 @@
 # Grip SSH: Browser Terminal Sharing Plan
 
-**Status:** Draft architecture plan. It incorporates the current product brief;
-the remaining decisions are listed at the end.
+**Status:** Implementation in progress. The Rust CLI, in-memory edge broker,
+and browser terminal are implemented in the current working tree. The checklist
+at the end distinguishes implemented behavior from release hardening that is
+still outstanding.
 
 ## Product goal
 
@@ -316,8 +318,38 @@ share metadata if persistence is needed.
 
 ## Open questions
 
-The current recommendation is PTY-first on Unix, with `--ssh` for targets that
-need OpenSSH semantics. Confirm the participant authentication/approval
-policy, whether watchers may include non-owner teammates, the default share
-TTL/detach grace, and whether any command audit beyond the live terminal mirror
-is required before implementation starts.
+Product choices are set for v1: PTY-first on Unix, optional OpenSSH bridge,
+one-time join capability exchanged for a scoped cookie, opt-in owner approval,
+one active participant driver, 60-minute default share TTL, and 15-minute
+disconnect grace. Exact command auditing remains out of scope; the live
+terminal mirror is the visibility mechanism.
+
+## Implementation status
+
+Implemented in the current working tree:
+
+- `grip ssh` supports local PTY, `--cwd`, `--docker`, `--ssh`, `--readonly`,
+  `--approve`, and bounded TTL options.
+- Agent and participant APIs use outbound WSS, one-use join tokens, scoped
+  HttpOnly cookies, approval, revocation, and in-memory routing.
+- Browser and agent terminal frames use AES-GCM with directional sequence
+  numbers. The browser strips the fragment, stores the key and counters in
+  `sessionStorage`, and share pages set `Referrer-Policy: no-referrer`.
+- Local output uses a 256 KB ring and bounded flow-control queue. Browser
+  disconnect starts a 15-minute grace period; agent WSS reconnect preserves
+  the PTY. Read-only viewers can receive output but cannot send terminal input
+  or resize frames.
+- PTY output is mirrored in the owner CLI. The CLI supports visible takeover,
+  kill, approval prompts, clipboard URL copy, QR output, expiry countdown, and
+  participant count. Browser pages disclose observation, share mode, approval,
+  and expiry. Browser ping frames display RTT.
+
+Still needed before calling this production ready:
+
+- End-to-end scenarios and soak tests for browser refresh/replay, simultaneous
+  viewers, approval/revocation races, flow control, cleanup, and platform PTYs.
+- Optional owner browser watcher, participant-to-participant driver handoff,
+  OSC 52 clipboard permission flow, and confirmation UX polish.
+- Verify all supported Unix targets in CI; Windows/ConPTY remains v1.1.
+- Publish a verifiable client bundle before claiming protection against a
+  malicious edge operator. The edge can currently serve modified JavaScript.

@@ -221,3 +221,110 @@ th {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.ssh-share-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  color: #e5e7eb;
+  background: #0b1020;
+}
+
+.ssh-share-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.ssh-share-header div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.ssh-share-header span,
+.ssh-share-status {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.ssh-share-consent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #35415b;
+  border-radius: 8px;
+  background: #121a2d;
+  font-size: 13px;
+}
+
+.ssh-share-consent p {
+  flex-basis: 100%;
+  margin: 0;
+  color: #bac4d5;
+}
+
+.ssh-share-consent label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ssh-share-consent button {
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: white;
+  background: #2563eb;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ssh-share-consent button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ssh-share-consent [role="alert"] {
+  flex-basis: 100%;
+  color: #fca5a5;
+}
+
+.ssh-share-terminal {
+  flex: 1;
+  min-height: 240px;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid #27344d;
+  border-radius: 8px;
+  background: #0b1020;
+}
+
+.ssh-share-terminal .xterm {
+  height: 100%;
+}
+
+.ssh-share-readonly {
+  margin: 0;
+  color: #9ca3af;
+  font-size: 12px;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .ssh-share-shell {
+    padding: 8px;
+  }
+
+  .ssh-share-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

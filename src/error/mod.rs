@@ -127,6 +127,8 @@ pub enum CliRuntimeError {
         #[source]
         source: std::io::Error,
     },
+    #[error("SSH share failed: {0}")]
+    SshSessionFailed(String),
     #[error("failed while waiting for interrupt signal")]
     SignalWaitFailed {
         #[source]
@@ -149,6 +151,7 @@ impl Diagnostic for CliRuntimeError {
             Self::HttpRelayStoppedUnexpectedly => "grip::cli::http_relay_stopped_unexpectedly",
             Self::HttpRelayJoinFailed { .. } => "grip::cli::http_relay_join_failed",
             Self::HttpRelayServeFailed { .. } => "grip::cli::http_relay_serve_failed",
+            Self::SshSessionFailed(_) => "grip::cli::ssh_session_failed",
             Self::SignalWaitFailed { .. } => "grip::cli::signal_wait_failed",
         }))
     }
@@ -177,6 +180,9 @@ impl Diagnostic for CliRuntimeError {
             }
             Self::HttpRelayJoinFailed { .. } | Self::HttpRelayServeFailed { .. } => {
                 "Restart `grip http`; if persistent, inspect local runtime errors."
+            }
+            Self::SshSessionFailed(_) => {
+                "Check the local PTY target and edge authentication, then restart `grip ssh`."
             }
             Self::SignalWaitFailed { .. } => {
                 "Retry; if this persists, stop the process manually with SIGTERM."

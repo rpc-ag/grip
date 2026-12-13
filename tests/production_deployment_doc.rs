@@ -23,7 +23,8 @@ fn production_deployment_guide_covers_systemd_caddy_and_wildcard_subdomains() {
 
     assert!(caddy.contains("grip.example.com, *.grip.example.com"));
     assert!(caddy.contains("reverse_proxy 127.0.0.1:8787"));
-    assert!(caddy.contains("header_up Host {host}"));
+    assert!(caddy.contains("header_up Host {http.request.host}"));
+    assert!(caddy.contains("header_up X-Grip-Original-Host {http.request.host}"));
     assert!(caddy.contains("versions h2c"));
     assert!(caddy.contains("tls {"));
 

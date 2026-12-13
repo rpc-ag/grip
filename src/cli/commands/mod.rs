@@ -1,6 +1,7 @@
 pub mod http;
 pub mod login;
 pub mod logout;
+pub mod ssh;
 pub mod status;
 pub mod tcp;
 
@@ -12,5 +13,6 @@ pub enum Command {
     Http(http::HttpCommand),
     Tcp(tcp::TcpCommand),
     Status(status::StatusCommand),
+    Ssh(ssh::SshCommand),
     Logout(logout::LogoutCommand),
 }

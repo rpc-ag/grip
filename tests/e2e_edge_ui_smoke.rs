@@ -29,14 +29,19 @@ async fn edge_ui_smoke_login_create_list_copy_actions_and_delete() {
         .expect("ui shell request should succeed");
     assert_eq!(ui_shell.status(), StatusCode::OK);
     let ui_shell_html = read_text(ui_shell).await;
-    assert!(ui_shell_html.contains("Edge UI shell"));
+    assert!(ui_shell_html.contains("id=\"root\""));
+    assert!(ui_shell_html.contains("name=\"grip-ssh-share-id\""));
 
+    let marker = "src=\"";
+    let start = ui_shell_html.find(marker).expect("script src should exist") + marker.len();
+    let tail = &ui_shell_html[start..];
+    let script_path = &tail[..tail.find('"').expect("script src should terminate")];
     let app_js = app
         .clone()
         .oneshot(
             Request::builder()
                 .method(Method::GET)
-                .uri("/ui/assets/app.js")
+                .uri(script_path)
                 .body(Body::empty())
                 .expect("request should be valid"),
         )
@@ -44,10 +49,10 @@ async fn edge_ui_smoke_login_create_list_copy_actions_and_delete() {
         .expect("ui javascript request should succeed");
     assert_eq!(app_js.status(), StatusCode::OK);
     let javascript = read_text(app_js).await;
-    assert!(javascript.contains("copy-button--id"));
-    assert!(javascript.contains("copy-button--url"));
-    assert!(javascript.contains("delete-modal-confirm-input"));
-    assert!(javascript.contains("deleteConfirmationMatches"));
+    assert!(javascript.contains("Bearer Token"));
+    assert!(javascript.contains("Public URL copied"));
+    assert!(javascript.contains("delete-confirm-input"));
+    assert!(javascript.contains("Grip SSH"));
 
     let login = app
         .clone()

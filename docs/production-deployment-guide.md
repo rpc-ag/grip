@@ -152,7 +152,13 @@ Example Caddy pattern (same-origin UI/API):
 
 ```caddyfile
 grip.example.com {
-  reverse_proxy 127.0.0.1:8787 {
+    @ssh_websocket path_regexp ssh_websocket ^/v1/ssh-shares/[^/]+/(agent|connect)$
+    reverse_proxy @ssh_websocket 127.0.0.1:8787
+
+    reverse_proxy 127.0.0.1:8787 {
+    header_up Host {http.request.host}
+    header_up X-Forwarded-Host {http.request.host}
+    header_up X-Grip-Original-Host {http.request.host}
     header_up X-Forwarded-Proto {scheme}
     header_up X-Forwarded-For {remote_host}
     transport http {

@@ -24,3 +24,4 @@ target
 # Local deployment environment files
 .env
 .deploy/
+ui/node_modules/

@@ -1,0 +1,72 @@
+use clap::Args;
+use std::path::PathBuf;
+
+#[derive(Debug, Args)]
+#[command(
+    about = "Share a local terminal through a browser session.",
+    long_about = "Start a locally managed PTY (or bridge an OpenSSH target) and share it through a browser terminal. The owner watches output in this terminal. The local agent connects outward, so no inbound port is required. The browser participant does not need Grip or Cargo installed. The participant can run commands with the permissions of the selected target; visible terminal output is shared with the owner. Non-echoed password input is not mirrored. macOS and Linux are supported for the local PTY.",
+    after_help = "\
+Examples:
+  grip ssh
+  grip ssh --cwd ./project
+  grip ssh --docker dev-container
+  grip ssh --ssh user@staging-box
+  grip ssh --readonly --approve --ttl-secs 1800
+
+Owner controls:
+  Ctrl+G  Toggle owner input control (the browser is notified)
+  Ctrl+K  End the share and terminate the local PTY
+  Ctrl+C  Also ends the share while the owner is watching
+  q       End the share while the owner is watching
+
+Authentication:
+  `--ssh user@host` uses your local OpenSSH config and keys. OpenSSH may ask
+  for a password or key passphrase in the terminal; Grip does not store it.
+"
+)]
+pub struct SshCommand {
+    #[arg(
+        long,
+        value_name = "PATH",
+        help = "Start the local PTY in this directory."
+    )]
+    pub cwd: Option<PathBuf>,
+
+    #[arg(
+        long,
+        value_name = "CONTAINER",
+        conflicts_with = "ssh",
+        help = "Run the terminal inside this Docker container."
+    )]
+    pub docker: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "USER@HOST",
+        conflicts_with_all = ["docker", "cwd"],
+        help = "Bridge an SSH client session to this target using local SSH config/keys."
+    )]
+    pub ssh: Option<String>,
+
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Let the participant watch without sending terminal input."
+    )]
+    pub readonly: bool,
+
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Require the owner to approve each participant before they can join."
+    )]
+    pub approve: bool,
+
+    #[arg(
+        long,
+        default_value_t = 3_600,
+        value_name = "SECONDS",
+        help = "Share lifetime in seconds (60–86400)."
+    )]
+    pub ttl_secs: u64,
+}

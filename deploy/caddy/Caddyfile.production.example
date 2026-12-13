@@ -13,9 +13,16 @@ grip.example.com, *.grip.example.com {
         dns cloudflare {env.CLOUDFLARE_API_TOKEN}
     }
 
+    @ssh_websocket path_regexp ssh_websocket ^/v1/ssh-shares/[^/]+/(agent|connect)$
+
+    # WebSocket handshakes use HTTP/1.1 Upgrade; gRPC and ordinary API traffic
+    # use the h2c reverse proxy below.
+    reverse_proxy @ssh_websocket 127.0.0.1:8787
+
     reverse_proxy 127.0.0.1:8787 {
-        header_up Host {host}
-        header_up X-Forwarded-Host {host}
+        header_up Host {http.request.host}
+        header_up X-Forwarded-Host {http.request.host}
+        header_up X-Grip-Original-Host {http.request.host}
         header_up X-Forwarded-Proto {scheme}
         header_up X-Forwarded-For {remote_host}
 

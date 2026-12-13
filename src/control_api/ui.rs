@@ -24,6 +24,30 @@ pub(super) async fn ui_index() -> Response {
     serve_index()
 }
 
+pub(super) fn ssh_share_index(share_id: &str) -> Response {
+    let Some(index) = EdgeUiAssets::get(INDEX_FILE) else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "ui index asset is missing from embedded bundle",
+        )
+            .into_response();
+    };
+    let html = String::from_utf8_lossy(&index.data).replace(
+        "name=\"grip-ssh-share-id\" content=\"\"",
+        &format!("name=\"grip-ssh-share-id\" content=\"{share_id}\""),
+    );
+    let mut response = Response::new(Body::from(html));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(CONTENT_TYPE_HTML),
+    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    apply_ui_security_headers(&mut response);
+    response
+}
+
 pub(super) async fn ui_asset_or_index(Path(path): Path<String>) -> Response {
     let normalized = path.trim_start_matches('/');
     if normalized.is_empty() {
@@ -96,5 +120,9 @@ fn apply_ui_security_headers(response: &mut Response) {
     response.headers_mut().insert(
         HeaderName::from_static("content-security-policy"),
         HeaderValue::from_static(UI_CONTENT_SECURITY_POLICY),
+    );
+    response.headers_mut().insert(
+        HeaderName::from_static("referrer-policy"),
+        HeaderValue::from_static("no-referrer"),
     );
 }

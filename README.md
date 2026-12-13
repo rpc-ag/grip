@@ -26,6 +26,59 @@ cargo install --git https://github.com/rpc-ag/grip grip --bin grip --locked
 grip --help
 ```
 
+## Share a terminal in a browser
+
+`grip ssh` runs a PTY on your Mac or Linux machine and shares it through your
+Grip edge. The agent connects outbound, so the machine running the terminal
+does not need an inbound SSH port. A participant uses a browser; they do not
+need Cargo or a local Grip installation.
+
+First, log in with a token for the edge you want to use:
+
+```sh
+grip login --token <GRIP_TOKEN>
+```
+
+Then start a share:
+
+```sh
+grip ssh --cwd ./my-project --approve
+```
+
+The command prints and copies a one-time share URL, displays a QR code, and
+keeps the local session open. Send the URL to the participant. With
+`--approve`, press `y` in the owner terminal to admit a participant or `n` to
+decline. Without `--approve`, anyone with the URL can join until it expires.
+The browser page explains that the owner can watch terminal output and visible
+command echo. Password prompts that do not echo are not mirrored.
+
+The owner watches output in the same terminal running `grip ssh`. Press
+`Ctrl+G` to toggle owner input control; the browser shows a takeover notice.
+Press `Ctrl+K` or `q` to end the share and terminate the local PTY process
+group. `Ctrl+C` also ends the share while the owner is in watch mode.
+If all browser participants disconnect, the local terminal stays available for
+15 minutes for reconnection. Shares expire after one hour by default.
+
+Useful variants:
+
+```sh
+grip ssh                                  # Share your default shell
+grip ssh --cwd ./my-project               # Start in a local directory
+grip ssh --docker dev-container           # Share a shell inside a container
+grip ssh --ssh user@staging-box           # Bridge your OpenSSH client
+grip ssh --readonly                       # Browser viewers cannot type
+grip ssh --approve --ttl-secs 1800        # Approve viewers; expire in 30 min
+```
+
+`--docker` requires Docker and a running container. `--ssh` uses the local
+OpenSSH client, config, and keys; Grip does not collect or store SSH
+credentials. OpenSSH may prompt for a password or key passphrase in the
+terminal. The default PTY and browser terminal are currently supported on
+macOS and Linux; Windows PTY support is planned for a later release. The
+participant gets a shell with the permissions of the selected target, so only
+share with people you trust. Use `--docker` to keep the shared shell inside a
+container. For all options, run `grip ssh --help`.
+
 ## Run a local edge
 
 Docker Compose starts a development edge on `http://localhost:8787`:
@@ -76,5 +129,9 @@ for configuration and `make deploy` details.
   settings.
 - TCP tunnel lifecycle commands exist, but edge forwarding currently supports
   HTTP and gRPC only.
+- Browser terminal sharing (`grip ssh`) is implemented for macOS and Linux but
+  still needs end-to-end and soak testing before production use. See
+  [`todo/ssh-browser-terminal.md`](todo/ssh-browser-terminal.md) for known
+  follow-up work and security boundaries.
 
 For architecture, API contracts, and operations notes, see [`docs/`](docs/).

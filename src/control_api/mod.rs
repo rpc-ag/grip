@@ -8,19 +8,25 @@ use crate::endpoint_policy::{
 use crate::http_proxy::HttpForwarder;
 use crate::metrics::{record_ui_action_metric, record_ui_request_metric};
 use crate::runtime::observability::{emit_structured_log_event, StructuredLogContext};
+use crate::ssh_share::{random_token, SshShareError, SshShareRegistry};
+use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::OriginalUri;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::{body::Body, Json, Router};
+use axum::{
+    body::{Body, Bytes},
+    Json, Router,
+};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use futures_util::{SinkExt, StreamExt};
 use miette::Diagnostic;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 use tower_http::compression::CompressionLayer;
@@ -33,6 +39,7 @@ const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
 const DEFAULT_TUNNEL_FORWARD_HOST: &str = "127.0.0.1";
 const DEFAULT_TUNNEL_BASE_DOMAIN: &str = "grip.local";
 const UI_SESSION_COOKIE_NAME: &str = "grip_ui_session";
+const SSH_PARTICIPANT_COOKIE_NAME: &str = "grip_ssh_participant";
 const UI_SESSION_CSRF_HEADER: &str = "X-Grip-Csrf-Token";
 const UI_SESSION_MAX_AGE_SECONDS: u64 = 43_200;
 const UI_API_CORS_ALLOW_METHODS: &str = "GET,POST,DELETE,OPTIONS";
@@ -49,6 +56,7 @@ pub struct ControlApiState {
     tunnel_forward_host: String,
     tunnel_base_domain: String,
     http_forwarder: HttpForwarder,
+    ssh_shares: SshShareRegistry,
     ui_cors_allowed_origins: Vec<String>,
 }
 
@@ -144,6 +152,7 @@ impl ControlApiState {
             tunnel_forward_host: tunnel_forward_host.into(),
             tunnel_base_domain: normalize_tunnel_base_domain(tunnel_base_domain.into()),
             http_forwarder: HttpForwarder::new(),
+            ssh_shares: SshShareRegistry::new(),
             ui_cors_allowed_origins: Vec::new(),
         }
     }
@@ -199,6 +208,31 @@ pub fn router(state: ControlApiState) -> Router {
             "/v1/tunnels/:tunnel_id",
             axum::routing::delete(delete_tunnel),
         )
+        .route("/v1/ssh-shares", axum::routing::post(create_ssh_share))
+        .route(
+            "/v1/ssh-shares/:share_id/join",
+            axum::routing::post(join_ssh_share).get(ssh_share_join_status),
+        )
+        .route(
+            "/v1/ssh-shares/:share_id",
+            axum::routing::get(ssh_share_public_info).delete(delete_ssh_share),
+        )
+        .route(
+            "/v1/ssh-shares/:share_id/approve/:participant_id",
+            axum::routing::post(approve_ssh_participant),
+        )
+        .route(
+            "/v1/ssh-shares/:share_id/participants/:participant_id",
+            axum::routing::delete(revoke_ssh_participant),
+        )
+        .route(
+            "/v1/ssh-shares/:share_id/agent",
+            axum::routing::get(ssh_share_agent_websocket),
+        )
+        .route(
+            "/v1/ssh-shares/:share_id/connect",
+            axum::routing::get(ssh_share_participant_websocket),
+        )
         .fallback(axum::routing::any(proxy_tunnel_subdomain_request))
         .layer(CompressionLayer::new())
         .with_state(state)
@@ -212,6 +246,9 @@ async fn ui_home_or_tunnel_root(
     body: Body,
 ) -> Response {
     if let Some(tunnel_id) = tunnel_id_from_host_header(&headers, &state.tunnel_base_domain) {
+        if state.ssh_shares.get(&tunnel_id).is_ok() {
+            return ui::ssh_share_index(&tunnel_id);
+        }
         return match proxy_tunnel_request(
             &state,
             tunnel_id,
@@ -353,6 +390,7 @@ struct UiSession {
 #[derive(Debug, Clone, Copy)]
 enum OwnerMutationAction {
     CreateTunnel,
+    CreateSshShare,
     DeleteTunnel,
 }
 
@@ -360,6 +398,7 @@ impl OwnerMutationAction {
     fn as_str(self) -> &'static str {
         match self {
             Self::CreateTunnel => "create_tunnel",
+            Self::CreateSshShare => "create_ssh_share",
             Self::DeleteTunnel => "delete_tunnel",
         }
     }
@@ -367,6 +406,7 @@ impl OwnerMutationAction {
     fn limit(self) -> usize {
         match self {
             Self::CreateTunnel => OWNER_CREATE_RATE_LIMIT_MAX,
+            Self::CreateSshShare => OWNER_CREATE_RATE_LIMIT_MAX,
             Self::DeleteTunnel => OWNER_DELETE_RATE_LIMIT_MAX,
         }
     }
@@ -574,6 +614,36 @@ pub enum ControlApiError {
         help("Ensure the local destination service is reachable and retry.")
     )]
     TunnelForwardFailed,
+    #[error("SSH share was not found")]
+    #[diagnostic(
+        code(grip::control_api::ssh_share_not_found),
+        help("Check the share URL or create a new SSH share.")
+    )]
+    SshShareNotFound,
+    #[error("SSH share has expired")]
+    #[diagnostic(
+        code(grip::control_api::ssh_share_expired),
+        help("Ask the owner to create a new share.")
+    )]
+    SshShareExpired,
+    #[error("SSH share credential is invalid or has already been used")]
+    #[diagnostic(
+        code(grip::control_api::ssh_share_credential_invalid),
+        help("Use a fresh share link from the owner.")
+    )]
+    SshShareCredentialInvalid,
+    #[error("SSH share agent is already connected")]
+    #[diagnostic(
+        code(grip::control_api::ssh_share_agent_conflict),
+        help("Stop the existing local `grip ssh` session before reconnecting the agent.")
+    )]
+    SshShareAgentAlreadyConnected,
+    #[error("SSH share agent is disconnected")]
+    #[diagnostic(
+        code(grip::control_api::ssh_share_agent_disconnected),
+        help("Wait for the local agent to reconnect or ask the owner to restart the share.")
+    )]
+    SshShareAgentDisconnected,
 }
 
 impl ControlApiError {
@@ -601,6 +671,11 @@ impl ControlApiError {
             Self::RateLimited => "CONTROL_RATE_LIMITED",
             Self::TunnelProtocolUnsupported => "CONTROL_TUNNEL_PROTOCOL_UNSUPPORTED",
             Self::TunnelForwardFailed => "CONTROL_TUNNEL_FORWARD_FAILED",
+            Self::SshShareNotFound => "CONTROL_SSH_SHARE_NOT_FOUND",
+            Self::SshShareExpired => "CONTROL_SSH_SHARE_EXPIRED",
+            Self::SshShareCredentialInvalid => "CONTROL_SSH_SHARE_CREDENTIAL_INVALID",
+            Self::SshShareAgentAlreadyConnected => "CONTROL_SSH_SHARE_AGENT_CONFLICT",
+            Self::SshShareAgentDisconnected => "CONTROL_SSH_SHARE_AGENT_DISCONNECTED",
         }
     }
 
@@ -652,6 +727,11 @@ impl ControlApiError {
             Self::TunnelForwardFailed => {
                 "Ensure the local destination service is reachable and retry."
             }
+            Self::SshShareNotFound => "Check the share ID and retry.",
+            Self::SshShareExpired => "Ask the owner for a new share URL.",
+            Self::SshShareCredentialInvalid => "Use a fresh, owner-issued share URL.",
+            Self::SshShareAgentAlreadyConnected => "Stop the existing local agent before reconnecting.",
+            Self::SshShareAgentDisconnected => "Wait for the local SSH agent to reconnect.",
         }
     }
 
@@ -677,6 +757,11 @@ impl ControlApiError {
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::TunnelProtocolUnsupported => StatusCode::BAD_REQUEST,
             Self::TunnelForwardFailed => StatusCode::BAD_GATEWAY,
+            Self::SshShareNotFound => StatusCode::NOT_FOUND,
+            Self::SshShareExpired => StatusCode::GONE,
+            Self::SshShareCredentialInvalid => StatusCode::UNAUTHORIZED,
+            Self::SshShareAgentAlreadyConnected => StatusCode::CONFLICT,
+            Self::SshShareAgentDisconnected => StatusCode::BAD_GATEWAY,
         }
     }
 }
@@ -694,6 +779,524 @@ impl IntoResponse for ControlApiError {
         };
         (status, Json(envelope)).into_response()
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateSshShareRequest {
+    #[serde(default)]
+    ttl_secs: Option<u64>,
+    #[serde(default)]
+    require_approval: bool,
+    #[serde(default)]
+    read_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CreateSshShareResponse {
+    api_version: &'static str,
+    share_id: String,
+    tunnel_base_domain: String,
+    agent_token: String,
+    join_token: String,
+    expires_at_unix: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct JoinSshShareRequest {
+    join_token: String,
+}
+
+#[derive(Debug, Serialize)]
+struct JoinSshShareResponse {
+    api_version: &'static str,
+    participant_id: String,
+    state: &'static str,
+    read_only: bool,
+    expires_at_unix: u64,
+}
+
+#[derive(Debug, Serialize)]
+struct SshShareJoinStatusResponse {
+    api_version: &'static str,
+    participant_id: String,
+    state: &'static str,
+    read_only: bool,
+    expires_at_unix: u64,
+}
+
+#[derive(Debug, Serialize)]
+struct SshSharePublicInfo {
+    api_version: &'static str,
+    expires_at_unix: u64,
+    read_only: bool,
+    require_approval: bool,
+}
+
+async fn ssh_share_public_info(
+    State(state): State<ControlApiState>,
+    Path(share_id): Path<String>,
+) -> Result<Json<SshSharePublicInfo>, ControlApiError> {
+    let share = state
+        .ssh_shares
+        .get(&share_id)
+        .map_err(map_ssh_share_error)?;
+    Ok(Json(SshSharePublicInfo {
+        api_version: API_VERSION,
+        expires_at_unix: share
+            .expires_at
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| ControlApiError::StateUnavailable)?
+            .as_secs(),
+        read_only: share.read_only,
+        require_approval: share.require_approval,
+    }))
+}
+
+async fn create_ssh_share(
+    State(state): State<ControlApiState>,
+    headers: HeaderMap,
+    Json(payload): Json<CreateSshShareRequest>,
+) -> Result<Response, ControlApiError> {
+    let owner_id = authenticate_owner(&state, &headers)?;
+    let idempotency_key = idempotency_key(&headers)?;
+    let ttl_secs = payload
+        .ttl_secs
+        .unwrap_or(crate::ssh_share::DEFAULT_SHARE_TTL_SECS);
+    if !(60..=crate::ssh_share::MAX_SHARE_TTL_SECS).contains(&ttl_secs) {
+        return Err(ControlApiError::InvalidRequest("ttl_secs"));
+    }
+    let normalized_payload = format!(
+        "route:/v1/ssh-shares;verb:post;owner:{owner_id};ttl_secs:{ttl_secs};approve:{};read_only:{}",
+        payload.require_approval, payload.read_only
+    );
+    let now = SystemTime::now();
+    let mut store = state
+        .store
+        .lock()
+        .map_err(|_| ControlApiError::StateUnavailable)?;
+    let request_id = next_request_id(&mut store)?;
+
+    if let Some(replayed) = store
+        .idempotency
+        .replay_or_conflict(request_id, idempotency_key, &normalized_payload, now)
+        .map_err(map_idempotency_error)?
+    {
+        return render_idempotent_response(&replayed.response());
+    }
+
+    enforce_owner_mutation_rate_limit(
+        &mut store,
+        &owner_id,
+        OwnerMutationAction::CreateSshShare,
+        now,
+    )?;
+    let created = state
+        .ssh_shares
+        .create(
+            owner_id,
+            Duration::from_secs(ttl_secs),
+            payload.require_approval,
+            payload.read_only,
+        )
+        .map_err(map_ssh_share_error)?;
+    let expires_at_unix = created
+        .expires_at
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| ControlApiError::StateUnavailable)?
+        .as_secs();
+    let response_payload = CreateSshShareResponse {
+        api_version: API_VERSION,
+        share_id: created.id,
+        tunnel_base_domain: state.tunnel_base_domain.clone(),
+        agent_token: created.agent_token,
+        join_token: created.join_token,
+        expires_at_unix,
+    };
+    let response_body =
+        serde_json::to_string(&response_payload).map_err(|_| ControlApiError::StateUnavailable)?;
+    let response = ControlPlaneResponse::new(StatusCode::CREATED.as_u16(), response_body)
+        .map_err(map_idempotency_error)?;
+    store
+        .idempotency
+        .store_executed(
+            request_id,
+            idempotency_key,
+            &normalized_payload,
+            now,
+            response,
+        )
+        .map_err(map_idempotency_error)?;
+
+    Ok((StatusCode::CREATED, Json(response_payload)).into_response())
+}
+
+async fn join_ssh_share(
+    State(state): State<ControlApiState>,
+    Path(share_id): Path<String>,
+    headers: HeaderMap,
+    Json(payload): Json<JoinSshShareRequest>,
+) -> Result<Response, ControlApiError> {
+    if !same_origin_request(&headers) {
+        return Err(ControlApiError::SshShareCredentialInvalid);
+    }
+    let share = state
+        .ssh_shares
+        .get(&share_id)
+        .map_err(map_ssh_share_error)?;
+    let cookie_token = random_token();
+    let participant = share
+        .consume_join_token(&payload.join_token, &cookie_token)
+        .map_err(map_ssh_share_error)?;
+
+    let state_text = if participant.approved {
+        "connected"
+    } else {
+        "pending_approval"
+    };
+    if !participant.approved {
+        let join_event = serde_json::json!({
+            "type": "join_requested",
+            "participant_id": participant.id,
+        });
+        let mut frame = vec![crate::ssh_share::FRAME_CONTROL];
+        frame.extend_from_slice(join_event.to_string().as_bytes());
+        share
+            .send_to_agent(Bytes::from(frame))
+            .await
+            .map_err(map_ssh_share_error)?;
+    } else {
+        let event =
+            serde_json::json!({"type":"participant_connected", "participant_id":participant.id});
+        let mut frame = vec![crate::ssh_share::FRAME_CONTROL];
+        frame.extend_from_slice(event.to_string().as_bytes());
+        let _ = share.send_to_agent(Bytes::from(frame)).await;
+    }
+
+    let response = JoinSshShareResponse {
+        api_version: API_VERSION,
+        participant_id: participant.id,
+        state: state_text,
+        read_only: participant.read_only,
+        expires_at_unix: share
+            .expires_at
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| ControlApiError::StateUnavailable)?
+            .as_secs(),
+    };
+    let cookie =
+        build_ssh_participant_cookie(&share_id, &cookie_token, should_set_secure_cookie(&headers));
+    Ok((
+        StatusCode::OK,
+        [(header::SET_COOKIE, cookie)],
+        Json(response),
+    )
+        .into_response())
+}
+
+async fn ssh_share_join_status(
+    State(state): State<ControlApiState>,
+    Path(share_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<SshShareJoinStatusResponse>, ControlApiError> {
+    let share = state
+        .ssh_shares
+        .get(&share_id)
+        .map_err(map_ssh_share_error)?;
+    let cookie = ssh_participant_cookie_from_headers(&headers)
+        .ok_or(ControlApiError::SshShareCredentialInvalid)?;
+    let participant = share
+        .participant_for_cookie(&cookie)
+        .map_err(map_ssh_share_error)?;
+    Ok(Json(SshShareJoinStatusResponse {
+        api_version: API_VERSION,
+        participant_id: participant.id,
+        state: if participant.approved {
+            "connected"
+        } else {
+            "pending_approval"
+        },
+        read_only: participant.read_only,
+        expires_at_unix: share
+            .expires_at
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| ControlApiError::StateUnavailable)?
+            .as_secs(),
+    }))
+}
+
+async fn approve_ssh_participant(
+    State(state): State<ControlApiState>,
+    Path((share_id, participant_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<StatusCode, ControlApiError> {
+    let owner_id = authenticate_owner(&state, &headers)?;
+    let share = state
+        .ssh_shares
+        .get(&share_id)
+        .map_err(map_ssh_share_error)?;
+    share
+        .approve_participant(&owner_id, &participant_id)
+        .map_err(map_ssh_share_error)?;
+    let event =
+        serde_json::json!({"type":"participant_connected", "participant_id":participant_id});
+    let mut frame = vec![crate::ssh_share::FRAME_CONTROL];
+    frame.extend_from_slice(event.to_string().as_bytes());
+    let _ = share.send_to_agent(Bytes::from(frame)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn revoke_ssh_participant(
+    State(state): State<ControlApiState>,
+    Path((share_id, participant_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ControlApiError> {
+    let owner_id = authenticate_owner(&state, &headers)?;
+    let key = idempotency_key(&headers)?;
+    let normalized = format!(
+        "route:/v1/ssh-shares/:share_id/participants/:participant_id;verb:delete;owner:{owner_id};share_id:{share_id};participant_id:{participant_id}"
+    );
+    let now = SystemTime::now();
+    let mut store = state
+        .store
+        .lock()
+        .map_err(|_| ControlApiError::StateUnavailable)?;
+    let request_id = next_request_id(&mut store)?;
+    if let Some(replayed) = store
+        .idempotency
+        .replay_or_conflict(request_id, key, &normalized, now)
+        .map_err(map_idempotency_error)?
+    {
+        return render_idempotent_response(&replayed.response());
+    }
+    let share = state
+        .ssh_shares
+        .get(&share_id)
+        .map_err(map_ssh_share_error)?;
+    share
+        .revoke_participant(&owner_id, &participant_id)
+        .map_err(map_ssh_share_error)?;
+    store
+        .idempotency
+        .store_executed(
+            request_id,
+            key,
+            &normalized,
+            now,
+            ControlPlaneResponse::new(StatusCode::NO_CONTENT.as_u16(), "")
+                .map_err(map_idempotency_error)?,
+        )
+        .map_err(map_idempotency_error)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn delete_ssh_share(
+    State(state): State<ControlApiState>,
+    Path(share_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ControlApiError> {
+    let owner_id = authenticate_owner(&state, &headers)?;
+    let key = idempotency_key(&headers)?;
+    let normalized = format!(
+        "route:/v1/ssh-shares/:share_id;verb:delete;owner:{owner_id};share_id:{}",
+        share_id.trim().to_ascii_lowercase()
+    );
+    let now = SystemTime::now();
+    let mut store = state
+        .store
+        .lock()
+        .map_err(|_| ControlApiError::StateUnavailable)?;
+    let request_id = next_request_id(&mut store)?;
+    if let Some(replayed) = store
+        .idempotency
+        .replay_or_conflict(request_id, key, &normalized, now)
+        .map_err(map_idempotency_error)?
+    {
+        return render_idempotent_response(&replayed.response());
+    }
+    enforce_owner_mutation_rate_limit(
+        &mut store,
+        &owner_id,
+        OwnerMutationAction::DeleteTunnel,
+        now,
+    )?;
+    state
+        .ssh_shares
+        .remove(&share_id, &owner_id)
+        .map_err(map_ssh_share_error)?;
+    store
+        .idempotency
+        .store_executed(
+            request_id,
+            key,
+            &normalized,
+            now,
+            ControlPlaneResponse::new(StatusCode::NO_CONTENT.as_u16(), "")
+                .map_err(map_idempotency_error)?,
+        )
+        .map_err(map_idempotency_error)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn ssh_share_agent_websocket(
+    State(state): State<ControlApiState>,
+    Path(share_id): Path<String>,
+    headers: HeaderMap,
+    websocket: WebSocketUpgrade,
+) -> Result<Response, ControlApiError> {
+    let token = bearer_token(&headers).map_err(|_| ControlApiError::SshShareCredentialInvalid)?;
+    let share = state
+        .ssh_shares
+        .get(&share_id)
+        .map_err(map_ssh_share_error)?;
+    share
+        .verify_agent_token(token)
+        .map_err(map_ssh_share_error)?;
+    let response = websocket
+        .max_message_size(256 * 1024)
+        .max_frame_size(256 * 1024)
+        .on_upgrade(move |socket| ssh_share_agent_socket(socket, share));
+    Ok(response)
+}
+
+async fn ssh_share_participant_websocket(
+    State(state): State<ControlApiState>,
+    Path(share_id): Path<String>,
+    headers: HeaderMap,
+    websocket: WebSocketUpgrade,
+) -> Result<Response, ControlApiError> {
+    if !same_origin_request(&headers) {
+        return Err(ControlApiError::SshShareCredentialInvalid);
+    }
+    let share = state
+        .ssh_shares
+        .get(&share_id)
+        .map_err(map_ssh_share_error)?;
+    let cookie = ssh_participant_cookie_from_headers(&headers)
+        .ok_or(ControlApiError::SshShareCredentialInvalid)?;
+    let participant = share
+        .participant_for_cookie(&cookie)
+        .map_err(map_ssh_share_error)?;
+    if !participant.approved {
+        return Err(ControlApiError::SshShareCredentialInvalid);
+    }
+    let response = websocket
+        .max_message_size(256 * 1024)
+        .max_frame_size(256 * 1024)
+        .on_upgrade(move |socket| ssh_share_participant_socket(socket, share, cookie));
+    Ok(response)
+}
+
+async fn ssh_share_agent_socket(socket: WebSocket, share: Arc<crate::ssh_share::SshShare>) {
+    let Ok(mut agent_input) = share.attach_agent().await else {
+        return;
+    };
+    let (mut sender, mut receiver) = socket.split();
+    let mut expiry_check = tokio::time::interval(Duration::from_secs(1));
+    loop {
+        tokio::select! {
+            _ = expiry_check.tick() => {
+                if share.ensure_live().is_err() {
+                    let _ = sender.send(WsMessage::Close(Some(axum::extract::ws::CloseFrame {
+                        code: axum::extract::ws::close_code::POLICY,
+                        reason: "share_ended".into(),
+                    }))).await;
+                    break;
+                }
+            }
+            incoming = receiver.next() => match incoming {
+                Some(Ok(WsMessage::Binary(frame))) => {
+                    if share.send_to_participants(Bytes::from(frame)).is_err() { break; }
+                }
+                Some(Ok(WsMessage::Ping(payload))) => {
+                    if sender.send(WsMessage::Pong(payload)).await.is_err() { break; }
+                }
+                Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => break,
+                _ => {}
+            },
+            outgoing = agent_input.recv() => match outgoing {
+                Some(frame) => {
+                    if sender.send(WsMessage::Binary(frame.to_vec())).await.is_err() { break; }
+                }
+                None => break,
+            }
+        }
+    }
+    share.detach_agent().await;
+}
+
+async fn ssh_share_participant_socket(
+    socket: WebSocket,
+    share: Arc<crate::ssh_share::SshShare>,
+    cookie: String,
+) {
+    let participant = match share.attach_participant(&cookie) {
+        Ok(participant) if participant.approved => participant,
+        _ => return,
+    };
+    let mut from_agent = share.subscribe_to_agent();
+    let reconnect_event = serde_json::json!({
+        "type": "participant_reconnected",
+        "participant_id": participant.id,
+    });
+    let mut reconnect_frame = vec![crate::ssh_share::FRAME_CONTROL];
+    reconnect_frame.extend_from_slice(reconnect_event.to_string().as_bytes());
+    if share
+        .send_to_agent(Bytes::from(reconnect_frame))
+        .await
+        .is_err()
+    {
+        share.detach_participant(&cookie);
+        return;
+    }
+    let (mut sender, mut receiver) = socket.split();
+    let mut expiry_check = tokio::time::interval(Duration::from_secs(1));
+    loop {
+        tokio::select! {
+            _ = expiry_check.tick() => {
+                if share.ensure_live().is_err()
+                    || !share.participant_for_cookie(&cookie).map(|current| current.approved).unwrap_or(false)
+                {
+                    let _ = sender.send(WsMessage::Close(Some(axum::extract::ws::CloseFrame {
+                        code: axum::extract::ws::close_code::POLICY,
+                        reason: "share_ended".into(),
+                    }))).await;
+                    break;
+                }
+            }
+            incoming = receiver.next() => match incoming {
+                Some(Ok(WsMessage::Binary(frame))) => {
+                    // Read-only viewers still need to grant output credit and exchange
+                    // liveness pings; terminal input and resize remain driver-only.
+                    let frame_type = frame.get(2).copied();
+                    let allowed_read_only_frame = matches!(
+                        frame_type,
+                        Some(crate::ssh_share::FRAME_CREDIT | crate::ssh_share::FRAME_PING)
+                    );
+                    if (participant.read_only && !allowed_read_only_frame)
+                        || share.send_to_agent(Bytes::from(frame)).await.is_err()
+                    { break; }
+                }
+                Some(Ok(WsMessage::Ping(payload))) => {
+                    if sender.send(WsMessage::Pong(payload)).await.is_err() { break; }
+                }
+                Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => break,
+                _ => {}
+            },
+            outgoing = from_agent.recv() => match outgoing {
+                Ok(frame) => {
+                    if sender.send(WsMessage::Binary(frame.to_vec())).await.is_err() { break; }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => break,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    }
+    share.detach_participant(&cookie);
+    let event =
+        serde_json::json!({"type":"participant_disconnected", "participant_id":participant.id});
+    let mut frame = vec![crate::ssh_share::FRAME_CONTROL];
+    frame.extend_from_slice(event.to_string().as_bytes());
+    let _ = share.send_to_agent(Bytes::from(frame)).await;
 }
 
 async fn create_tunnel(
@@ -1512,6 +2115,65 @@ fn ui_session_id_from_cookie(headers: &HeaderMap) -> Option<String> {
     Some(value.to_string())
 }
 
+fn ssh_participant_cookie_from_headers(headers: &HeaderMap) -> Option<String> {
+    let jar = CookieJar::from_headers(headers);
+    let value = jar
+        .get(SSH_PARTICIPANT_COOKIE_NAME)?
+        .value()
+        .trim()
+        .to_string();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn build_ssh_participant_cookie(share_id: &str, value: &str, secure: bool) -> String {
+    let mut cookie = Cookie::new(SSH_PARTICIPANT_COOKIE_NAME.to_string(), value.to_string());
+    cookie.set_path(format!("/v1/ssh-shares/{share_id}"));
+    cookie.set_http_only(true);
+    cookie.set_same_site(SameSite::Strict);
+    if secure {
+        cookie.set_secure(true);
+    }
+    cookie.to_string()
+}
+
+fn same_origin_request(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let Some(host) = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let Ok(origin_url) = reqwest::Url::parse(origin) else {
+        return false;
+    };
+    let Some(origin_host) = origin_url.host_str() else {
+        return false;
+    };
+    normalize_host(origin_host).as_deref() == normalize_host(host).as_deref()
+}
+
+fn map_ssh_share_error(error: SshShareError) -> ControlApiError {
+    match error {
+        SshShareError::NotFound => ControlApiError::SshShareNotFound,
+        SshShareError::Expired => ControlApiError::SshShareExpired,
+        SshShareError::NotOwner => ControlApiError::OwnerMismatch,
+        SshShareError::InvalidCredential => ControlApiError::SshShareCredentialInvalid,
+        SshShareError::AgentAlreadyConnected => ControlApiError::SshShareAgentAlreadyConnected,
+        SshShareError::AgentDisconnected => ControlApiError::SshShareAgentDisconnected,
+        SshShareError::StateUnavailable => ControlApiError::StateUnavailable,
+    }
+}
+
 fn build_ui_session_cookie(session_id: &str, secure: bool) -> String {
     let mut cookie = Cookie::new(UI_SESSION_COOKIE_NAME.to_string(), session_id.to_string());
     cookie.set_path("/ui/api");
@@ -1663,7 +2325,14 @@ fn normalize_tunnel_base_domain(value: String) -> String {
 }
 
 fn tunnel_id_from_host_header(headers: &HeaderMap, tunnel_base_domain: &str) -> Option<String> {
-    let host = headers.get(header::HOST)?.to_str().ok()?;
+    // Caddy's h2c transport may set the HTTP/2 authority to its upstream
+    // address. Production Caddy overwrites this internal header from the
+    // original request host before proxying; retain Host as the dev fallback.
+    let host = headers
+        .get("x-grip-original-host")
+        .or_else(|| headers.get(header::HOST))?
+        .to_str()
+        .ok()?;
     let host = normalize_host(host)?;
     if host == tunnel_base_domain {
         return None;

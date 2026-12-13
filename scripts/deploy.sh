@@ -99,9 +99,16 @@ $DEPLOY_CONTROL_DOMAIN, *.$DEPLOY_TUNNEL_BASE_DOMAIN {
         dns cloudflare {env.CLOUDFLARE_API_TOKEN}
     }
 
+    @ssh_websocket path_regexp ssh_websocket ^/v1/ssh-shares/[^/]+/(agent|connect)$
+
+    # WebSocket handshakes require HTTP/1.1 Upgrade. Keep them separate from
+    # the h2c upstream used by ordinary API and gRPC requests.
+    reverse_proxy @ssh_websocket 127.0.0.1:8787
+
     reverse_proxy 127.0.0.1:8787 {
-        header_up Host {host}
-        header_up X-Forwarded-Host {host}
+        header_up Host {http.request.host}
+        header_up X-Forwarded-Host {http.request.host}
+        header_up X-Grip-Original-Host {http.request.host}
         header_up X-Forwarded-Proto {scheme}
         header_up X-Forwarded-For {remote_host}
 

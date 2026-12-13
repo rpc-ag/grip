@@ -3,6 +3,7 @@ use crate::cli::Cli;
 use crate::profile::{resolve_profile, Profile, ProfileError};
 use miette::Diagnostic;
 use std::env;
+use std::path::PathBuf;
 use thiserror::Error;
 use ulid::Ulid;
 
@@ -20,6 +21,7 @@ pub enum ValidatedCommand {
     Login(LoginConfig),
     Http(HttpConfig),
     Tcp(TcpConfig),
+    Ssh(SshConfig),
     Status(StatusConfig),
     Logout,
 }
@@ -42,6 +44,28 @@ pub struct TcpConfig {
     pub port: u16,
     pub oneshot: bool,
     pub tunnel_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SshConfig {
+    pub target: SshTarget,
+    pub readonly: bool,
+    pub approve: bool,
+    pub ttl_secs: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SshTarget {
+    LocalPty {
+        cwd: Option<PathBuf>,
+    },
+    Docker {
+        container: String,
+        cwd: Option<PathBuf>,
+    },
+    OpenSsh {
+        destination: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +102,18 @@ pub enum CliValidationError {
         help("Use a valid ULID, for example `01khnmrv31bsawtp3k4t0p44dv`.")
     )]
     TcpTunnelIdInvalid(String),
+    #[error("ssh --ttl-secs must be between 60 and 86400 seconds")]
+    #[diagnostic(
+        code(grip::cli::ssh_ttl_invalid),
+        help("Choose a share lifetime from 60 seconds to 86400 seconds.")
+    )]
+    SshTtlInvalid,
+    #[error("ssh target `{0}` is invalid")]
+    #[diagnostic(
+        code(grip::cli::ssh_target_invalid),
+        help("Use `grip ssh`, `grip ssh --docker <container>`, or `grip ssh --ssh user@host`.")
+    )]
+    SshTargetInvalid(String),
     #[error("edge base URL cannot be empty")]
     #[diagnostic(
         code(grip::cli::edge_url_empty),
@@ -130,6 +166,49 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
                 port: tcp.port,
                 oneshot: tcp.oneshot,
                 tunnel_id,
+            })
+        }
+        Command::Ssh(ssh) => {
+            if !(60..=86_400).contains(&ssh.ttl_secs) {
+                return Err(CliValidationError::SshTtlInvalid);
+            }
+            let target = if let Some(destination) = ssh.ssh {
+                let destination = destination.trim().to_string();
+                if destination.is_empty()
+                    || destination.starts_with('-')
+                    || destination.chars().any(char::is_whitespace)
+                {
+                    return Err(CliValidationError::SshTargetInvalid(destination));
+                }
+                SshTarget::OpenSsh { destination }
+            } else if let Some(container) = ssh.docker {
+                let container = container.trim().to_string();
+                if container.is_empty()
+                    || container.starts_with('-')
+                    || container.chars().any(char::is_whitespace)
+                {
+                    return Err(CliValidationError::SshTargetInvalid(container));
+                }
+                SshTarget::Docker {
+                    container,
+                    cwd: ssh.cwd,
+                }
+            } else {
+                if let Some(path) = ssh.cwd.as_ref() {
+                    if !path.is_dir() {
+                        return Err(CliValidationError::SshTargetInvalid(
+                            path.display().to_string(),
+                        ));
+                    }
+                }
+                SshTarget::LocalPty { cwd: ssh.cwd }
+            };
+
+            ValidatedCommand::Ssh(SshConfig {
+                target,
+                readonly: ssh.readonly,
+                approve: ssh.approve,
+                ttl_secs: ssh.ttl_secs,
             })
         }
         Command::Status(status) => ValidatedCommand::Status(StatusConfig { live: status.live }),

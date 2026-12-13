@@ -4,21 +4,49 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::Response;
 use axum::routing::any;
 use axum::Router;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use clap::Parser;
-use grip::cli::validation::{validate, ValidatedCommand};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::execute;
+use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen};
+use futures_util::stream::{SplitSink, SplitStream};
+use futures_util::{SinkExt, StreamExt};
+use grip::cli::validation::{validate, SshConfig, SshTarget, ValidatedCommand};
 use grip::cli::Cli;
 use grip::control_api::{CreateTunnelRequest, Tunnel, TunnelProtocol};
 use grip::error::{CliRuntimeError, GripError};
 use grip::http_proxy::HttpForwarder;
 use grip::runtime::task::spawn_task;
+use grip::ssh_share::{
+    random_token, SessionCipher, FRAME_CONTROL, FRAME_CREDIT, FRAME_RESIZE, FRAME_TERMINAL,
+};
 use grip::status::{render_live, render_plain, StatusSnapshot};
 use miette::Report;
+use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, PtySize};
+use qrcode::render::unicode;
+use qrcode::QrCode;
+use rand::rngs::OsRng;
+use rand::RngCore;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use std::collections::{HashSet, VecDeque};
 use std::env;
+use std::io::{IsTerminal, Read, Write};
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command as ProcessCommand, ExitCode, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::net::TcpStream;
+use tokio::sync::{mpsc, oneshot};
+use tokio_tungstenite::connect_async;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::Message as ClientWsMessage;
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 const AUTH_TOKEN_ENV: &str = "GRIP_TOKEN";
 const AUTH_TOKEN_FILE_ENV: &str = "GRIP_AUTH_TOKEN_FILE";
@@ -101,6 +129,10 @@ async fn run() -> Result<(), GripError> {
                 run_tcp_tunnel_session(&edge, &token, tcp.port, tcp.tunnel_id.as_deref()).await?;
             }
         }
+        ValidatedCommand::Ssh(ssh) => {
+            let token = load_auth_token()?;
+            run_ssh_share_session(&edge, &token, &tunnel_base_domain, ssh).await?;
+        }
         ValidatedCommand::Status(status) => {
             let snapshot = StatusSnapshot::sample();
             if status.live {
@@ -113,6 +145,633 @@ async fn run() -> Result<(), GripError> {
             clear_auth_token()?;
             println!("logout succeeded");
         }
+    }
+    Ok(())
+}
+
+const SSH_RING_BUFFER_BYTES: usize = 256 * 1024;
+const SSH_NETWORK_WINDOW_BYTES: u64 = 256 * 1024;
+const SSH_PTY_READ_CHUNK_BYTES: usize = 8 * 1024;
+const SSH_DETACH_GRACE: Duration = Duration::from_secs(15 * 60);
+
+enum PtyInput {
+    Data(Vec<u8>),
+    Resize { cols: u16, rows: u16 },
+}
+
+enum LocalTerminalEvent {
+    Key(KeyEvent),
+    Resize { cols: u16, rows: u16 },
+}
+
+struct PtyRuntime {
+    input: mpsc::Sender<PtyInput>,
+    output: Option<mpsc::Receiver<axum::body::Bytes>>,
+    exited: oneshot::Receiver<String>,
+    process_group: Option<i32>,
+    child_killer: Arc<Mutex<Box<dyn ChildKiller + Send + Sync>>>,
+}
+
+impl PtyRuntime {
+    fn terminate(&self) {
+        #[cfg(unix)]
+        if let Some(process_group) = self.process_group {
+            let process_group = nix::unistd::Pid::from_raw(process_group);
+            let _ = nix::sys::signal::killpg(process_group, nix::sys::signal::Signal::SIGTERM);
+            thread::sleep(Duration::from_millis(300));
+            let _ = nix::sys::signal::killpg(process_group, nix::sys::signal::Signal::SIGKILL);
+            return;
+        }
+
+        if let Ok(mut killer) = self.child_killer.lock() {
+            let _ = killer.kill();
+        }
+    }
+}
+
+struct RawTerminalGuard {
+    enabled: bool,
+}
+
+impl RawTerminalGuard {
+    fn enter(enabled: bool) -> Result<Self, GripError> {
+        if enabled {
+            enable_raw_mode().map_err(|error| {
+                CliRuntimeError::SshSessionFailed(format!(
+                    "could not enable terminal input: {error}"
+                ))
+            })?;
+            if let Err(error) = execute!(std::io::stdout(), EnterAlternateScreen) {
+                let _ = disable_raw_mode();
+                return Err(CliRuntimeError::SshSessionFailed(format!(
+                    "could not enter terminal watch view: {error}"
+                ))
+                .into());
+            }
+        }
+        Ok(Self { enabled })
+    }
+}
+
+impl Drop for RawTerminalGuard {
+    fn drop(&mut self) {
+        if self.enabled {
+            let _ = execute!(std::io::stdout(), LeaveAlternateScreen);
+            let _ = disable_raw_mode();
+        }
+    }
+}
+
+fn spawn_local_pty(target: &SshTarget) -> Result<PtyRuntime, GripError> {
+    let pty_system = native_pty_system();
+    let pair = pty_system
+        .openpty(PtySize {
+            rows: 30,
+            cols: 100,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|error| {
+            CliRuntimeError::SshSessionFailed(format!("could not create local PTY: {error}"))
+        })?;
+
+    let mut command = match target {
+        SshTarget::LocalPty { cwd } => {
+            let mut command = CommandBuilder::new_default_prog();
+            if let Some(cwd) = cwd {
+                command.cwd(cwd);
+            }
+            command
+        }
+        SshTarget::Docker { container, cwd } => {
+            let mut command = CommandBuilder::new("docker");
+            command.args(["exec", "-it"]);
+            if let Some(cwd) = cwd {
+                command.args(["--workdir", &cwd.to_string_lossy()]);
+            }
+            command.args([container.as_str(), "/bin/sh", "-l"]);
+            command
+        }
+        SshTarget::OpenSsh { destination } => {
+            let mut command = CommandBuilder::new("ssh");
+            command.args(["-tt", destination.as_str()]);
+            command
+        }
+    };
+    command.env("TERM", "xterm-256color");
+    command.env("COLORTERM", "truecolor");
+
+    let child = pair.slave.spawn_command(command).map_err(|error| {
+        CliRuntimeError::SshSessionFailed(format!("could not start local target: {error}"))
+    })?;
+    let child_killer = Arc::new(Mutex::new(child.clone_killer()));
+    #[cfg(unix)]
+    let process_group = pair.master.process_group_leader().map(|value| value as i32);
+    #[cfg(not(unix))]
+    let process_group = None;
+
+    let reader = pair.master.try_clone_reader().map_err(|error| {
+        CliRuntimeError::SshSessionFailed(format!("could not read local PTY: {error}"))
+    })?;
+    let writer = pair.master.take_writer().map_err(|error| {
+        CliRuntimeError::SshSessionFailed(format!("could not write local PTY: {error}"))
+    })?;
+    let master = Arc::new(Mutex::new(pair.master));
+
+    let (input_tx, mut input_rx) = mpsc::channel::<PtyInput>(64);
+    let writer_master = Arc::clone(&master);
+    thread::spawn(move || {
+        let mut writer = writer;
+        while let Some(input) = input_rx.blocking_recv() {
+            match input {
+                PtyInput::Data(bytes) => {
+                    if writer.write_all(&bytes).is_err() || writer.flush().is_err() {
+                        break;
+                    }
+                }
+                PtyInput::Resize { cols, rows } => {
+                    if let Ok(master) = writer_master.lock() {
+                        let _ = master.resize(PtySize {
+                            rows,
+                            cols,
+                            pixel_width: 0,
+                            pixel_height: 0,
+                        });
+                    }
+                }
+            }
+        }
+    });
+
+    let (output_tx, output_rx) = mpsc::channel(32);
+    thread::spawn(move || {
+        let mut reader = reader;
+        let mut buffer = vec![0u8; SSH_PTY_READ_CHUNK_BYTES];
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(length) => {
+                    if output_tx
+                        .blocking_send(axum::body::Bytes::copy_from_slice(&buffer[..length]))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
+    });
+
+    let (exit_tx, exited) = oneshot::channel();
+    thread::spawn(move || {
+        let mut child = child;
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let _ = exit_tx.send(format!(
+                        "local target exited with status {}",
+                        status.exit_code()
+                    ));
+                    break;
+                }
+                Ok(None) => thread::sleep(Duration::from_millis(150)),
+                Err(error) => {
+                    let _ = exit_tx.send(format!("could not observe local target exit: {error}"));
+                    break;
+                }
+            }
+        }
+    });
+
+    Ok(PtyRuntime {
+        input: input_tx,
+        output: Some(output_rx),
+        exited,
+        process_group,
+        child_killer,
+    })
+}
+
+fn local_terminal_events(interactive: bool) -> mpsc::Receiver<LocalTerminalEvent> {
+    let (sender, receiver) = mpsc::channel(64);
+    if interactive {
+        thread::spawn(move || loop {
+            match event::poll(Duration::from_millis(100)) {
+                Ok(true) => match event::read() {
+                    Ok(Event::Key(key)) => {
+                        if key.kind == KeyEventKind::Release {
+                            continue;
+                        }
+                        if sender.blocking_send(LocalTerminalEvent::Key(key)).is_err() {
+                            break;
+                        }
+                    }
+                    Ok(Event::Resize(cols, rows)) => {
+                        if sender
+                            .blocking_send(LocalTerminalEvent::Resize { cols, rows })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => break,
+                },
+                Ok(false) => {}
+                Err(_) => break,
+            }
+        });
+    }
+    receiver
+}
+
+fn terminal_display_channel() -> mpsc::Sender<axum::body::Bytes> {
+    let (sender, mut receiver) = mpsc::channel::<axum::body::Bytes>(32);
+    thread::spawn(move || {
+        while let Some(bytes) = receiver.blocking_recv() {
+            let stdout = std::io::stdout();
+            let mut stdout = stdout.lock();
+            if stdout.write_all(&bytes).is_err() || stdout.flush().is_err() {
+                break;
+            }
+        }
+    });
+    sender
+}
+
+fn key_event_bytes(key: KeyEvent) -> Option<Vec<u8>> {
+    if key.kind != KeyEventKind::Press {
+        return None;
+    }
+    if key.modifiers.contains(KeyModifiers::CONTROL) {
+        if let KeyCode::Char(character) = key.code {
+            let character = character.to_ascii_lowercase();
+            if character.is_ascii_lowercase() {
+                return Some(vec![character as u8 - b'a' + 1]);
+            }
+        }
+    }
+    let bytes = match key.code {
+        KeyCode::Char(character) => character.to_string().into_bytes(),
+        KeyCode::Enter => b"\r".to_vec(),
+        KeyCode::Tab => b"\t".to_vec(),
+        KeyCode::Backspace => vec![0x7f],
+        KeyCode::Esc => vec![0x1b],
+        KeyCode::Up => b"\x1b[A".to_vec(),
+        KeyCode::Down => b"\x1b[B".to_vec(),
+        KeyCode::Right => b"\x1b[C".to_vec(),
+        KeyCode::Left => b"\x1b[D".to_vec(),
+        KeyCode::Home => b"\x1b[H".to_vec(),
+        KeyCode::End => b"\x1b[F".to_vec(),
+        KeyCode::Delete => b"\x1b[3~".to_vec(),
+        KeyCode::PageUp => b"\x1b[5~".to_vec(),
+        KeyCode::PageDown => b"\x1b[6~".to_vec(),
+        _ => return None,
+    };
+    Some(bytes)
+}
+
+fn copy_share_url(url: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    let commands: &[(&str, &[&str])] = &[("pbcopy", &[])];
+    #[cfg(target_os = "windows")]
+    let commands: &[(&str, &[&str])] = &[("clip", &[])];
+    #[cfg(target_os = "linux")]
+    let commands: &[(&str, &[&str])] = &[
+        ("wl-copy", &[]),
+        ("xclip", &["-selection", "clipboard"]),
+        ("xsel", &["--clipboard", "--input"]),
+    ];
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    let commands: &[(&str, &[&str])] = &[];
+
+    for (program, args) in commands {
+        let Ok(mut child) = ProcessCommand::new(program)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            continue;
+        };
+        if let Some(mut input) = child.stdin.take() {
+            if input.write_all(url.as_bytes()).is_err() {
+                continue;
+            }
+        }
+        if child.wait().map(|status| status.success()).unwrap_or(false) {
+            return true;
+        }
+    }
+    false
+}
+
+fn show_qr(url: &str) {
+    if let Ok(code) = QrCode::new(url.as_bytes()) {
+        println!(
+            "{}",
+            code.render::<unicode::Dense1x2>().quiet_zone(true).build()
+        );
+    }
+}
+
+async fn run_ssh_share_session(
+    edge: &EdgeClient,
+    token: &str,
+    _tunnel_base_domain: &str,
+    config: SshConfig,
+) -> Result<(), GripError> {
+    let mut key = [0u8; 32];
+    OsRng.fill_bytes(&mut key);
+    let created = edge
+        .create_ssh_share(
+            token,
+            &unique_idempotency_key("ssh-create", &[random_token()]),
+            config.ttl_secs,
+            config.approve,
+            config.readonly,
+        )
+        .await?;
+    let mut pty = match spawn_local_pty(&config.target) {
+        Ok(pty) => pty,
+        Err(error) => {
+            let _ = edge.revoke_ssh_share(token, &created.share_id).await;
+            return Err(error);
+        }
+    };
+    let share_id = created.share_id.clone();
+    let (mut ws_tx, mut ws_rx) =
+        match connect_ssh_agent(edge, &created.share_id, &created.agent_token).await {
+            Ok(socket) => socket,
+            Err(error) => {
+                pty.terminate();
+                let _ = edge.revoke_ssh_share(token, &created.share_id).await;
+                return Err(error);
+            }
+        };
+    let scheme = reqwest::Url::parse(&edge.base_url)
+        .map(|url| url.scheme().to_string())
+        .unwrap_or_else(|_| "https".into());
+    let share_url = format!(
+        "{}://{}.{}/#join={}&k={}",
+        scheme,
+        created.share_id,
+        created.tunnel_base_domain,
+        created.join_token,
+        URL_SAFE_NO_PAD.encode(key)
+    );
+    println!("Grip SSH share: {share_url}");
+    println!("Expires at unix time {}", created.expires_at_unix);
+    if copy_share_url(&share_url) {
+        println!("Share URL copied to clipboard.");
+    }
+    show_qr(&share_url);
+    eprintln!("Warning: this shell has your user-level access. Share only with people you trust.");
+    let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    let terminal_guard = match RawTerminalGuard::enter(interactive) {
+        Ok(guard) => guard,
+        Err(error) => {
+            pty.terminate();
+            let _ = edge.revoke_ssh_share(token, &created.share_id).await;
+            return Err(error);
+        }
+    };
+    let display = terminal_display_channel();
+    let mut events = local_terminal_events(interactive);
+    let mut cipher = SessionCipher::new(&key, share_id, 0, 1)
+        .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+    let mut ring = VecDeque::<u8>::with_capacity(SSH_RING_BUFFER_BYTES);
+    let mut pending_output = VecDeque::<u8>::new();
+    let mut credit = 0u64;
+    let mut owner_takeover = false;
+    let mut replayed = false;
+    let mut pending_approval: Option<String> = None;
+    let mut detach_deadline: Option<Instant> = None;
+    let mut connected_participants = HashSet::<String>::new();
+    let mut last_dashboard_update = Instant::now();
+    let expiry = tokio::time::sleep(Duration::from_secs(config.ttl_secs));
+    tokio::pin!(expiry);
+    let local_expiry = Instant::now() + Duration::from_secs(config.ttl_secs);
+    let mut heartbeat = tokio::time::interval(Duration::from_secs(1));
+    eprintln!("Watching locally. Ctrl+G toggles takeover; Ctrl+K or q ends the share.");
+
+    let result = async {
+      loop {
+        tokio::select! {
+            maybe_bytes = pty.output.as_mut().expect("PTY output receiver").recv(), if pending_output.len() < SSH_RING_BUFFER_BYTES => {
+                let Some(bytes) = maybe_bytes else { break Ok(()); };
+                let _ = display.try_send(bytes.clone());
+                for byte in bytes.iter().copied() {
+                    if ring.len() == SSH_RING_BUFFER_BYTES { ring.pop_front(); }
+                    ring.push_back(byte);
+                    pending_output.push_back(byte);
+                }
+                flush_ssh_output(&mut pending_output, &mut credit, &mut cipher, &mut ws_tx).await?;
+            }
+            event = events.recv() => {
+                match event {
+                    Some(LocalTerminalEvent::Key(key)) if pending_approval.is_some() && matches!(key.code, KeyCode::Char('y'|'Y')) => {
+                        if let Some(participant) = pending_approval.take() {
+                            edge.approve_ssh_participant(token, &created.share_id, &participant).await?;
+                            eprintln!("Participant approved.");
+                        }
+                    }
+                    Some(LocalTerminalEvent::Key(key)) if pending_approval.is_some() && (matches!(key.code, KeyCode::Char('n'|'N')) || key.code == KeyCode::Esc) => {
+                        if let Some(participant) = pending_approval.take() {
+                            edge.revoke_ssh_participant(token, &created.share_id, &participant).await?;
+                            eprintln!("Participant declined.");
+                        }
+                    }
+                    Some(LocalTerminalEvent::Key(key))
+                        if key.modifiers.contains(KeyModifiers::CONTROL)
+                            && (matches!(key.code, KeyCode::Char('k'|'K'))
+                                || (!owner_takeover && matches!(key.code, KeyCode::Char('c'|'C')))) => break Ok(()),
+                    Some(LocalTerminalEvent::Key(key)) if !owner_takeover && matches!(key.code, KeyCode::Char('q'|'Q')) => {
+                        break Ok(());
+                    },
+                    Some(LocalTerminalEvent::Key(key)) if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('g'|'G')) => {
+                        owner_takeover = !owner_takeover;
+                        let state = serde_json::json!({"type":"owner_takeover","enabled":owner_takeover});
+                        let encrypted = cipher.encrypt(FRAME_CONTROL, state.to_string().as_bytes()).map_err(|e| CliRuntimeError::SshSessionFailed(e.to_string()))?;
+                        let _ = ws_tx.send(ClientWsMessage::Binary(encrypted)).await;
+                        eprintln!("{}", if owner_takeover {"Owner takeover enabled"} else {"Participant has control"});
+                    }
+                    Some(LocalTerminalEvent::Key(key)) if owner_takeover => {
+                        if let Some(bytes) = key_event_bytes(key) { let _ = pty.input.send(PtyInput::Data(bytes)).await; }
+                    }
+                    Some(LocalTerminalEvent::Resize { cols, rows }) => {
+                        // The owner is a watcher unless they explicitly take over;
+                        // their terminal dimensions must not resize the participant PTY.
+                        if owner_takeover {
+                            let _ = pty.input.send(PtyInput::Resize { cols, rows }).await;
+                        }
+                    }
+                    Some(_) => {}
+                    None => {}
+                }
+            }
+            message = ws_rx.next() => {
+                match message {
+                    Some(Ok(ClientWsMessage::Binary(frame))) => {
+                        // Owner control-plane notifications are not encrypted; terminal frames
+                        // always begin with protocol version 1.
+                        if frame.first() == Some(&FRAME_CONTROL) {
+                            if let Ok(event) = serde_json::from_slice::<serde_json::Value>(&frame[1..]) {
+                                if event["type"] == "join_requested" {
+                                    let id = event["participant_id"].as_str().unwrap_or_default().to_string();
+                                    if !id.is_empty() {
+                                        pending_approval = Some(id);
+                                        eprintln!("\r\nParticipant wants to join. Approve? [y/N]");
+                                    }
+                                }
+                                if event["type"] == "participant_reconnected" { replayed = false; }
+                                if event["type"] == "participant_connected" || event["type"] == "participant_reconnected" {
+                                    if let Some(id) = event["participant_id"].as_str() { connected_participants.insert(id.to_string()); }
+                                    detach_deadline = None;
+                                }
+                                if event["type"] == "participant_disconnected" {
+                                    if let Some(id) = event["participant_id"].as_str() { connected_participants.remove(id); }
+                                    if connected_participants.is_empty() {
+                                        detach_deadline = Some(Instant::now() + SSH_DETACH_GRACE);
+                                        eprintln!("All participants disconnected; terminal remains available for 15 minutes.");
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+                        let (kind, payload) = cipher.decrypt(&frame).map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+                        match kind {
+                            FRAME_TERMINAL if !config.readonly && !owner_takeover => { let _ = pty.input.send(PtyInput::Data(payload)).await; }
+                            FRAME_RESIZE if payload.len() == 4 && !owner_takeover => {
+                                let cols = u16::from_be_bytes([payload[0],payload[1]]).clamp(2,500);
+                                let rows = u16::from_be_bytes([payload[2],payload[3]]).clamp(2,300);
+                                let _ = pty.input.send(PtyInput::Resize { cols, rows }).await;
+                            }
+                            FRAME_CREDIT if payload.len() == 4 => {
+                                credit = credit.saturating_add(u32::from_be_bytes(payload[..4].try_into().unwrap()) as u64).min(SSH_NETWORK_WINDOW_BYTES);
+                                // Credits arrive from every viewer, including read-only
+                                // observers that are not allowed to send resize frames.
+                                if !replayed {
+                                    replayed = true;
+                                    let replay: Vec<u8> = ring.iter().copied().collect();
+                                    pending_output.clear();
+                                    for chunk in replay.chunks(SSH_PTY_READ_CHUNK_BYTES) {
+                                        pending_output.extend(chunk);
+                                    }
+                                }
+                                flush_ssh_output(&mut pending_output, &mut credit, &mut cipher, &mut ws_tx).await?;
+                            }
+                            grip::ssh_share::FRAME_PING => {
+                                let pong = cipher.encrypt(grip::ssh_share::FRAME_PING, &payload)
+                                    .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+                                ws_tx.send(ClientWsMessage::Binary(pong)).await
+                                    .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+                            }
+                            _ => {}
+                        }
+                    }
+                    Some(Ok(ClientWsMessage::Close(Some(frame))))
+                        if frame.reason == "share_ended" => break Ok(()),
+                    Some(Ok(ClientWsMessage::Close(_))) | None => {
+                        eprintln!("Edge connection lost; reconnecting while keeping the local PTY alive...");
+                        let mut reconnected = false;
+                        while Instant::now() < local_expiry {
+                            tokio::time::sleep(Duration::from_secs(2)).await;
+                            match connect_ssh_agent(edge, &created.share_id, &created.agent_token).await {
+                                Ok((sender, receiver)) => { ws_tx = sender; ws_rx = receiver; replayed = false; reconnected = true; break; }
+                                Err(_) => {}
+                            }
+                        }
+                        if !reconnected { break Ok(()); }
+                    },
+                    Some(Err(error)) => break Err(CliRuntimeError::SshSessionFailed(format!("edge WebSocket closed: {error}" )).into()),
+                    _ => {}
+                }
+            }
+            _ = &mut expiry => break Ok(()),
+            _ = heartbeat.tick() => {
+                if detach_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                    break Ok(());
+                }
+                if interactive && last_dashboard_update.elapsed() >= Duration::from_secs(5) {
+                    let remaining = local_expiry.saturating_duration_since(Instant::now()).as_secs();
+                    eprint!("\rExpires in {:02}:{:02}:{:02} · {} participant(s) · {} · Ctrl+G control · Ctrl+K end   ",
+                        remaining / 3600, (remaining % 3600) / 60, remaining % 60,
+                        connected_participants.len(), if owner_takeover { "owner driving" } else { "watching" });
+                    let _ = std::io::stderr().flush();
+                    last_dashboard_update = Instant::now();
+                }
+                if pty.exited.try_recv().is_ok() { break Ok(()); }
+            }
+        }
+      }
+    }.await;
+    pty.terminate();
+    drop(terminal_guard);
+    // Restore the owner's terminal and stop the PTY before network cleanup so
+    // a slow or unavailable edge can never make the local share appear stuck.
+    let _ = tokio::time::timeout(
+        Duration::from_secs(5),
+        edge.revoke_ssh_share(token, &created.share_id),
+    )
+    .await;
+    result
+}
+
+type SshAgentSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+async fn connect_ssh_agent(
+    edge: &EdgeClient,
+    share_id: &str,
+    agent_token: &str,
+) -> Result<
+    (
+        SplitSink<SshAgentSocket, ClientWsMessage>,
+        SplitStream<SshAgentSocket>,
+    ),
+    GripError,
+> {
+    let url = edge.ssh_agent_websocket_url(share_id)?;
+    let mut request = url
+        .into_client_request()
+        .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+    request.headers_mut().insert(
+        axum::http::header::AUTHORIZATION,
+        format!("Bearer {agent_token}").parse().map_err(|error| {
+            CliRuntimeError::SshSessionFailed(format!("invalid agent token header: {error}"))
+        })?,
+    );
+    let (socket, _) = connect_async(request).await.map_err(|error| {
+        CliRuntimeError::SshSessionFailed(format!("could not connect to Grip edge: {error}"))
+    })?;
+    Ok(socket.split())
+}
+
+async fn flush_ssh_output<S>(
+    pending: &mut VecDeque<u8>,
+    credit: &mut u64,
+    cipher: &mut SessionCipher,
+    sender: &mut S,
+) -> Result<(), GripError>
+where
+    S: futures_util::Sink<ClientWsMessage> + Unpin,
+    S::Error: std::fmt::Display,
+{
+    while *credit > 0 && !pending.is_empty() {
+        let amount = pending
+            .len()
+            .min((*credit).min(SSH_PTY_READ_CHUNK_BYTES as u64) as usize);
+        let chunk: Vec<u8> = pending.drain(..amount).collect();
+        let encrypted = cipher
+            .encrypt(FRAME_TERMINAL, &chunk)
+            .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+        sender
+            .send(ClientWsMessage::Binary(encrypted))
+            .await
+            .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+        *credit -= amount as u64;
     }
     Ok(())
 }
@@ -136,7 +795,13 @@ impl EdgeClient {
 
         Ok(Self {
             base_url: base_url.trim().trim_end_matches('/').to_string(),
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .build()
+                .map_err(|source| CliRuntimeError::EdgeRequestFailed {
+                    url: base_url.to_string(),
+                    source,
+                })?,
         })
     }
 
@@ -194,6 +859,111 @@ impl EdgeClient {
             })
             .await?;
         decode_empty_response(response, url).await
+    }
+
+    async fn create_ssh_share(
+        &self,
+        token: &str,
+        idempotency_key: &str,
+        ttl_secs: u64,
+        require_approval: bool,
+        read_only: bool,
+    ) -> Result<EdgeCreateSshShareResponse, GripError> {
+        let url = format!("{}/v1/ssh-shares", self.base_url);
+        let response = self
+            .send_with_retry("POST", &url, || {
+                self.http
+                    .post(&url)
+                    .bearer_auth(token)
+                    .header("Idempotency-Key", idempotency_key)
+                    .json(&serde_json::json!({
+                        "ttl_secs": ttl_secs,
+                        "require_approval": require_approval,
+                        "read_only": read_only,
+                    }))
+            })
+            .await?;
+        decode_response(response, url).await
+    }
+
+    async fn approve_ssh_participant(
+        &self,
+        token: &str,
+        share_id: &str,
+        participant_id: &str,
+    ) -> Result<(), GripError> {
+        let url = format!(
+            "{}/v1/ssh-shares/{share_id}/approve/{participant_id}",
+            self.base_url
+        );
+        let key = unique_idempotency_key(
+            "ssh-approve",
+            &[share_id.to_string(), participant_id.to_string()],
+        );
+        let response = self
+            .send_with_retry("POST", &url, || {
+                self.http
+                    .post(&url)
+                    .bearer_auth(token)
+                    .header("Idempotency-Key", &key)
+            })
+            .await?;
+        decode_empty_response(response, url).await
+    }
+
+    async fn revoke_ssh_participant(
+        &self,
+        token: &str,
+        share_id: &str,
+        participant_id: &str,
+    ) -> Result<(), GripError> {
+        let url = format!(
+            "{}/v1/ssh-shares/{share_id}/participants/{participant_id}",
+            self.base_url
+        );
+        let key = unique_idempotency_key(
+            "ssh-revoke-participant",
+            &[share_id.to_string(), participant_id.to_string()],
+        );
+        let response = self
+            .send_with_retry("DELETE", &url, || {
+                self.http
+                    .delete(&url)
+                    .bearer_auth(token)
+                    .header("Idempotency-Key", &key)
+            })
+            .await?;
+        decode_empty_response(response, url).await
+    }
+
+    async fn revoke_ssh_share(&self, token: &str, share_id: &str) -> Result<(), GripError> {
+        let url = format!("{}/v1/ssh-shares/{share_id}", self.base_url);
+        let key = unique_idempotency_key("ssh-revoke", &[share_id.to_string()]);
+        let response = self
+            .send_with_retry("DELETE", &url, || {
+                self.http
+                    .delete(&url)
+                    .bearer_auth(token)
+                    .header("Idempotency-Key", &key)
+            })
+            .await?;
+        decode_empty_response(response, url).await
+    }
+
+    fn ssh_agent_websocket_url(&self, share_id: &str) -> Result<String, GripError> {
+        let mut url = reqwest::Url::parse(&self.base_url)
+            .map_err(|_| CliRuntimeError::EdgeUrlInvalid(self.base_url.clone()))?;
+        let scheme = match url.scheme() {
+            "http" => "ws",
+            "https" => "wss",
+            _ => return Err(CliRuntimeError::EdgeUrlInvalid(self.base_url.clone()).into()),
+        };
+        url.set_scheme(scheme)
+            .map_err(|_| CliRuntimeError::EdgeUrlInvalid(self.base_url.clone()))?;
+        url.set_path(&format!("/v1/ssh-shares/{share_id}/agent"));
+        url.set_query(None);
+        url.set_fragment(None);
+        Ok(url.to_string())
     }
 
     async fn send_with_retry<F>(
@@ -644,6 +1414,15 @@ struct EdgeValidateTokenResponse {
     owner_id: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct EdgeCreateSshShareResponse {
+    share_id: String,
+    tunnel_base_domain: String,
+    agent_token: String,
+    join_token: String,
+    expires_at_unix: u64,
+}
+
 fn persist_auth_token(token: &str) -> Result<(), GripError> {
     let path = auth_token_path();
     if let Some(parent) = path.parent() {
@@ -653,8 +1432,31 @@ fn persist_auth_token(token: &str) -> Result<(), GripError> {
                 source,
             }
         })?;
+        #[cfg(unix)]
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700)).map_err(
+            |source| CliRuntimeError::AuthTokenStoreFailed {
+                path: parent.display().to_string(),
+                source,
+            },
+        )?;
     }
-    std::fs::write(&path, format!("{}\n", token.trim())).map_err(|source| {
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).truncate(true).write(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options
+        .open(&path)
+        .map_err(|source| CliRuntimeError::AuthTokenStoreFailed {
+            path: path.display().to_string(),
+            source,
+        })?;
+    file.write_all(format!("{}\n", token.trim()).as_bytes())
+        .map_err(|source| CliRuntimeError::AuthTokenStoreFailed {
+            path: path.display().to_string(),
+            source,
+        })?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(|source| {
         CliRuntimeError::AuthTokenStoreFailed {
             path: path.display().to_string(),
             source,

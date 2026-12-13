@@ -20,8 +20,7 @@ Exit codes:
     bin_name = "grip",
     version,
     about = "Expose local services through a self-hosted tunnel.",
-    long_about = "Expose local services through a self-hosted tunnel. MVP commands \
-include login/http/tcp/status/logout with operator-focused help text.",
+    long_about = "Expose local services through a self-hosted tunnel. Use `grip http` for HTTP/gRPC services, `grip tcp` for TCP tunnel lifecycle operations, and `grip ssh` to share a local terminal with a browser. Run `grip <COMMAND> --help` for examples and option details.",
     after_help = HELP_CONVENTIONS,
     subcommand_required = true,
     arg_required_else_help = true
