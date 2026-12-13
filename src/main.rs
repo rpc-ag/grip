@@ -25,6 +25,7 @@ use grip::ssh_share::{
 use grip::status::{render_live, render_plain, StatusSnapshot};
 use miette::Report;
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, PtySize};
+use qrcode::render::unicode;
 use qrcode::QrCode;
 use rand::rngs::OsRng;
 use rand::RngCore;
@@ -470,77 +471,10 @@ fn copy_share_url(url: &str) -> bool {
 
 fn show_qr(url: &str) {
     if let Ok(code) = QrCode::new(url.as_bytes()) {
-        println!("{}", render_qr_braille(&code));
-    }
-}
-
-fn render_qr_braille(code: &QrCode) -> String {
-    // Each terminal Braille cell represents a 2x4 block of QR modules. Keep a
-    // standard four-module quiet zone, then round edges to whole cells so the
-    // code remains compact and square on screen.
-    let module_width = code.width();
-    let quiet_zone = 4usize;
-    let total = module_width + quiet_zone * 2;
-    let render_width = total.div_ceil(2) * 2;
-    let render_height = total.div_ceil(4) * 4;
-    let mut lines = Vec::with_capacity(render_height / 4);
-
-    for top in (0..render_height).step_by(4) {
-        let mut line = String::with_capacity(render_width / 2);
-        for left in (0..render_width).step_by(2) {
-            let mut dots = 0u32;
-            for dy in 0..4 {
-                for dx in 0..2 {
-                    let Some(x) = (left + dx).checked_sub(quiet_zone) else {
-                        continue;
-                    };
-                    let Some(y) = (top + dy).checked_sub(quiet_zone) else {
-                        continue;
-                    };
-                    if x >= module_width || y >= module_width || code[(x, y)] != qrcode::Color::Dark
-                    {
-                        continue;
-                    }
-                    let bit = match (dx, dy) {
-                        (0, 0) => 0,
-                        (0, 1) => 1,
-                        (0, 2) => 2,
-                        (1, 0) => 3,
-                        (1, 1) => 4,
-                        (1, 2) => 5,
-                        (0, 3) => 6,
-                        (1, 3) => 7,
-                        _ => unreachable!(),
-                    };
-                    dots |= 1 << bit;
-                }
-            }
-            line.push(char::from_u32(0x2800 + dots).expect("Braille dot pattern is valid"));
-        }
-        lines.push(line);
-    }
-    lines.join("\n")
-}
-
-#[cfg(test)]
-mod terminal_qr_tests {
-    use super::{render_qr_braille, QrCode};
-
-    #[test]
-    fn terminal_qr_uses_compact_braille_cells_and_a_quiet_zone() {
-        let code = QrCode::new(b"https://share.rpc.ag/#join=token&k=key").unwrap();
-        let rendered = render_qr_braille(&code);
-        let lines = rendered.lines().collect::<Vec<_>>();
-        let expected_columns = (code.width() + 8).div_ceil(2);
-
-        assert_eq!(lines.len(), (code.width() + 8).div_ceil(4));
-        assert!(lines
-            .iter()
-            .all(|line| line.chars().count() == expected_columns));
-        assert!(lines[0].chars().all(|character| character == '\u{2800}'));
-        assert!(lines
-            .iter()
-            .any(|line| line.chars().any(|character| character != '\u{2800}')));
+        println!(
+            "{}",
+            code.render::<unicode::Dense1x2>().quiet_zone(true).build()
+        );
     }
 }
 
