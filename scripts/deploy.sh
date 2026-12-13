@@ -103,7 +103,9 @@ $DEPLOY_CONTROL_DOMAIN, *.$DEPLOY_TUNNEL_BASE_DOMAIN {
 
     # WebSocket handshakes require HTTP/1.1 Upgrade. Keep them separate from
     # the h2c upstream used by ordinary API and gRPC requests.
-    reverse_proxy @ssh_websocket 127.0.0.1:8787
+    reverse_proxy @ssh_websocket 127.0.0.1:8787 {
+        header_up X-Grip-Original-Host {http.request.host}
+    }
 
     reverse_proxy 127.0.0.1:8787 {
         header_up Host {http.request.host}

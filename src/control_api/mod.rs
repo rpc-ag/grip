@@ -2147,10 +2147,7 @@ fn same_origin_request(headers: &HeaderMap) -> bool {
     else {
         return false;
     };
-    let Some(host) = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok())
-    else {
+    let Some(host) = original_host_header(headers) else {
         return false;
     };
     let Ok(origin_url) = reqwest::Url::parse(origin) else {
@@ -2160,6 +2157,13 @@ fn same_origin_request(headers: &HeaderMap) -> bool {
         return false;
     };
     normalize_host(origin_host).as_deref() == normalize_host(host).as_deref()
+}
+
+fn original_host_header(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get("x-grip-original-host")
+        .or_else(|| headers.get(header::HOST))
+        .and_then(|value| value.to_str().ok())
 }
 
 fn map_ssh_share_error(error: SshShareError) -> ControlApiError {
@@ -2328,11 +2332,7 @@ fn tunnel_id_from_host_header(headers: &HeaderMap, tunnel_base_domain: &str) -> 
     // Caddy's h2c transport may set the HTTP/2 authority to its upstream
     // address. Production Caddy overwrites this internal header from the
     // original request host before proxying; retain Host as the dev fallback.
-    let host = headers
-        .get("x-grip-original-host")
-        .or_else(|| headers.get(header::HOST))?
-        .to_str()
-        .ok()?;
+    let host = original_host_header(headers)?;
     let host = normalize_host(host)?;
     if host == tunnel_base_domain {
         return None;

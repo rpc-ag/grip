@@ -67,7 +67,11 @@ async fn ssh_share_creation_is_idempotent_and_browser_join_uses_http_only_cookie
             Request::builder()
                 .method(Method::POST)
                 .uri(format!("/v1/ssh-shares/{share_id}/join"))
-                .header("host", &share_host)
+                // Model Caddy's h2c upstream authority rewrite: the Host seen
+                // by the edge is its local upstream, while this internal
+                // header carries the browser's original share hostname.
+                .header("host", "127.0.0.1:8787")
+                .header("x-grip-original-host", &share_host)
                 .header("origin", format!("http://{share_host}"))
                 .header("content-type", "application/json")
                 .body(Body::from(format!(r#"{{"join_token":"{join_token}"}}"#)))
@@ -119,7 +123,8 @@ async fn ssh_share_creation_is_idempotent_and_browser_join_uses_http_only_cookie
             Request::builder()
                 .method(Method::POST)
                 .uri(format!("/v1/ssh-shares/{share_id}/join"))
-                .header("host", &share_host)
+                .header("host", "127.0.0.1:8787")
+                .header("x-grip-original-host", &share_host)
                 .header("origin", format!("http://{share_host}"))
                 .header("content-type", "application/json")
                 .body(Body::from(format!(r#"{{"join_token":"{join_token}"}}"#)))
