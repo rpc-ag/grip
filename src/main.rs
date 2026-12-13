@@ -551,7 +551,9 @@ async fn run_ssh_share_session(
     }
     let display = terminal_display_channel();
     let mut events = local_terminal_events(interactive);
-    let mut cipher = SessionCipher::new(&key, share_id, 0, 1)
+    // The browser sends direction 0 and receives direction 1; the owner
+    // agent uses the inverse pair when decrypting input and encrypting output.
+    let mut cipher = SessionCipher::new(&key, share_id, 1, 0)
         .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
     let mut ring = VecDeque::<u8>::with_capacity(SSH_RING_BUFFER_BYTES);
     let mut pending_output = VecDeque::<u8>::new();
