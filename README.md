@@ -5,7 +5,21 @@ Grip is an open-source, self-hosted tunneling system. It includes a Rust CLI
 
 ## Install the CLI
 
-Install Rust and Cargo with [rustup](https://rustup.rs/), then run:
+Prebuilt CLI installers are available for macOS and Linux. They download the
+latest GitHub release, verify its SHA-256 checksum, and install into your user
+bin directory:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rpc-ag/grip/main/scripts/install.sh | sh
+```
+
+On Windows, open PowerShell and run:
+
+```powershell
+irm https://raw.githubusercontent.com/rpc-ag/grip/main/scripts/install.ps1 | iex
+```
+
+If you already have Rust and Cargo, you can install from source instead:
 
 ```sh
 cargo install --git https://github.com/rpc-ag/grip grip --bin grip --locked
