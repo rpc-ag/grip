@@ -8,7 +8,7 @@ Grip is an open-source, self-hosted tunneling system. It includes a Rust CLI
 Install Rust and Cargo with [rustup](https://rustup.rs/), then run:
 
 ```sh
-cargo install --git https://github.com/rpc-ag/grip --bin grip
+cargo install --git https://github.com/rpc-ag/grip grip --bin grip --locked
 grip --help
 ```
 
