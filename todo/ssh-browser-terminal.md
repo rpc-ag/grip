@@ -406,10 +406,11 @@ Implemented in the current working tree:
   disconnect starts a 15-minute grace period; agent WSS reconnect preserves
   the PTY. Read-only viewers can receive output but cannot send terminal input
   or resize frames.
-- PTY output is mirrored in the owner CLI. The CLI supports visible takeover,
-  kill, approval prompts, clipboard URL copy, QR output, expiry countdown, and
-  participant count. Browser pages disclose observation, share mode, approval,
-  and expiry. Browser ping frames display RTT.
+- The owner CLI defaults to a session dashboard. `Ctrl+W` toggles local PTY
+  output watching; `Ctrl+G` takes control of the owner PTY. The CLI also
+  supports kill, approval prompts, clipboard URL copy, QR output, expiry
+  countdown, and participant count. Browser pages disclose observation, share
+  mode, approval, and expiry. Browser ping frames display RTT.
 - The current implementation still creates one PTY shared by the entire share.
   Participant entries in `grip ssh sessions` are browser connections to that
   shared PTY, not independent shells. Persistent agents, independent

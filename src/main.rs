@@ -38,6 +38,7 @@ use std::io::{IsTerminal, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -400,10 +401,13 @@ fn local_terminal_events(interactive: bool) -> mpsc::Receiver<LocalTerminalEvent
     receiver
 }
 
-fn terminal_display_channel() -> mpsc::Sender<axum::body::Bytes> {
+fn terminal_display_channel(watch_output: Arc<AtomicBool>) -> mpsc::Sender<axum::body::Bytes> {
     let (sender, mut receiver) = mpsc::channel::<axum::body::Bytes>(32);
     thread::spawn(move || {
         while let Some(bytes) = receiver.blocking_recv() {
+            if !watch_output.load(Ordering::Relaxed) {
+                continue;
+            }
             let stdout = std::io::stdout();
             let mut stdout = stdout.lock();
             if stdout.write_all(&bytes).is_err() || stdout.flush().is_err() {
@@ -562,7 +566,8 @@ async fn run_ssh_share_session(
     if interactive {
         print_ssh_share_details(&share_url, created.expires_at_unix, false);
     }
-    let display = terminal_display_channel();
+    let watch_output = Arc::new(AtomicBool::new(false));
+    let display = terminal_display_channel(Arc::clone(&watch_output));
     let mut events = local_terminal_events(interactive);
     // The browser sends direction 0 and receives direction 1; the owner
     // agent uses the inverse pair when decrypting input and encrypting output.
@@ -581,7 +586,7 @@ async fn run_ssh_share_session(
     tokio::pin!(expiry);
     let local_expiry = Instant::now() + Duration::from_secs(config.ttl_secs);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(1));
-    eprintln!("Watching locally. Ctrl+G toggles takeover; Ctrl+K or q ends the share.");
+    eprintln!("Session dashboard. Ctrl+W toggles local watch; Ctrl+G toggles takeover; Ctrl+K or q ends the share.");
 
     let result = async {
       loop {
@@ -617,6 +622,14 @@ async fn run_ssh_share_session(
                     Some(LocalTerminalEvent::Key(key)) if !owner_takeover && matches!(key.code, KeyCode::Char('q'|'Q')) => {
                         break Ok(());
                     },
+                    Some(LocalTerminalEvent::Key(key))
+                        if !owner_takeover
+                            && key.modifiers.contains(KeyModifiers::CONTROL)
+                            && matches!(key.code, KeyCode::Char('w'|'W')) => {
+                        let enabled = !watch_output.load(Ordering::Relaxed);
+                        watch_output.store(enabled, Ordering::Relaxed);
+                        eprintln!("\r\n{}", if enabled {"Local watch enabled (Ctrl+W to return to the dashboard)."} else {"Local watch disabled."});
+                    }
                     Some(LocalTerminalEvent::Key(key)) if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('g'|'G')) => {
                         owner_takeover = !owner_takeover;
                         let state = serde_json::json!({"type":"owner_takeover","enabled":owner_takeover});
@@ -721,11 +734,14 @@ async fn run_ssh_share_session(
                 if detach_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                     break Ok(());
                 }
-                if interactive && last_dashboard_update.elapsed() >= Duration::from_secs(5) {
+                if interactive
+                    && !watch_output.load(Ordering::Relaxed)
+                    && last_dashboard_update.elapsed() >= Duration::from_secs(5)
+                {
                     let remaining = local_expiry.saturating_duration_since(Instant::now()).as_secs();
                     eprint!("\rExpires in {:02}:{:02}:{:02} · {} participant(s) · {} · Ctrl+G control · Ctrl+K end   ",
                         remaining / 3600, (remaining % 3600) / 60, remaining % 60,
-                        connected_participants.len(), if owner_takeover { "owner driving" } else { "watching" });
+                        connected_participants.len(), if owner_takeover { "owner driving" } else { "dashboard" });
                     let _ = std::io::stderr().flush();
                     last_dashboard_update = Instant::now();
                 }

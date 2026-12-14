@@ -17,6 +17,7 @@ Examples:
   grip ssh --readonly --approve --ttl-secs 1800
 
 Owner controls:
+  Ctrl+W  Toggle local PTY output watch (off by default)
   Ctrl+G  Toggle owner input control (the browser is notified)
   Ctrl+K  End the share and terminate the local PTY
   Ctrl+C  Also ends the share while the owner is watching

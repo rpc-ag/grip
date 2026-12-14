@@ -52,8 +52,10 @@ decline. Without `--approve`, anyone with the URL can join until it expires.
 The browser page explains that the owner can watch terminal output and visible
 command echo. Password prompts that do not echo are not mirrored.
 
-The owner watches output in the same terminal running `grip ssh`. Press
-`Ctrl+G` to toggle owner input control; the browser shows a takeover notice.
+The local terminal is a control dashboard by default. Press `Ctrl+W` to watch
+the PTY output locally, or `Ctrl+G` to take control; the browser shows a
+takeover notice. You can type directly in the browser terminal while the owner
+is watching.
 Press `Ctrl+K` or `q` to end the share and terminate the local PTY process
 group. `Ctrl+C` also ends the share while the owner is in watch mode.
 If all browser participants disconnect, the local terminal stays available for
