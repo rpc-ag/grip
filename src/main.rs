@@ -518,18 +518,29 @@ fn show_qr(url: &str) {
             let glyph = QUADRANTS[pattern as usize];
             row.push_str(glyph);
         }
-        println!("{row}");
+        terminal_line(&row);
     }
 }
 
+fn terminal_line(message: &str) {
+    // Raw terminal mode disables the usual LF-to-CRLF conversion. Explicitly
+    // return to column zero so successive QR rows stay vertically aligned.
+    let stdout = std::io::stdout();
+    let mut stdout = stdout.lock();
+    let _ = write!(stdout, "\r{message}\r\n");
+    let _ = stdout.flush();
+}
+
 fn print_ssh_share_details(url: &str, expires_at_unix: u64, copy_to_clipboard: bool) {
-    println!("Grip SSH share: {url}");
-    println!("Expires at unix time {expires_at_unix}");
+    terminal_line(&format!("Grip SSH share: {url}"));
+    terminal_line(&format!("Expires at unix time {expires_at_unix}"));
     if copy_to_clipboard && copy_share_url(url) {
-        println!("Share URL copied to clipboard.");
+        terminal_line("Share URL copied to clipboard.");
     }
     show_qr(url);
-    eprintln!("Warning: this shell has your user-level access. Share only with people you trust.");
+    terminal_line(
+        "Warning: this shell has your user-level access. Share only with people you trust.",
+    );
 }
 
 async fn run_ssh_share_session(
@@ -613,7 +624,7 @@ async fn run_ssh_share_session(
     tokio::pin!(expiry);
     let local_expiry = Instant::now() + Duration::from_secs(config.ttl_secs);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(1));
-    eprintln!("Session dashboard. Ctrl+W toggles local watch; Ctrl+G toggles takeover; Ctrl+K or q ends the share.");
+    terminal_line("Session dashboard. Ctrl+W toggles local watch; Ctrl+G toggles takeover; Ctrl+K or q ends the share.");
 
     let result = async {
       loop {
@@ -637,13 +648,13 @@ async fn run_ssh_share_session(
                     Some(LocalTerminalEvent::Key(key)) if pending_approval.is_some() && matches!(key.code, KeyCode::Char('y'|'Y')) => {
                         if let Some(participant) = pending_approval.take() {
                             edge.approve_ssh_participant(token, &created.share_id, &participant).await?;
-                            eprintln!("Participant approved.");
+                            terminal_line("Participant approved.");
                         }
                     }
                     Some(LocalTerminalEvent::Key(key)) if pending_approval.is_some() && (matches!(key.code, KeyCode::Char('n'|'N')) || key.code == KeyCode::Esc) => {
                         if let Some(participant) = pending_approval.take() {
                             edge.revoke_ssh_participant(token, &created.share_id, &participant).await?;
-                            eprintln!("Participant declined.");
+                            terminal_line("Participant declined.");
                         }
                     }
                     Some(LocalTerminalEvent::Key(key))
@@ -659,14 +670,14 @@ async fn run_ssh_share_session(
                             && matches!(key.code, KeyCode::Char('w'|'W')) => {
                         let enabled = !watch_output.load(Ordering::Relaxed);
                         watch_output.store(enabled, Ordering::Relaxed);
-                        eprintln!("\r\n{}", if enabled {"Local watch enabled (Ctrl+W to return to the dashboard)."} else {"Local watch disabled."});
+                        terminal_line(if enabled {"Local watch enabled (Ctrl+W to return to the dashboard)."} else {"Local watch disabled."});
                     }
                     Some(LocalTerminalEvent::Key(key)) if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('g'|'G')) => {
                         owner_takeover = !owner_takeover;
                         let state = serde_json::json!({"type":"owner_takeover","enabled":owner_takeover});
                         let encrypted = cipher.encrypt(FRAME_CONTROL, state.to_string().as_bytes()).map_err(|e| CliRuntimeError::SshSessionFailed(e.to_string()))?;
                         let _ = ws_tx.send(ClientWsMessage::Binary(encrypted)).await;
-                        eprintln!("{}", if owner_takeover {"Owner takeover enabled"} else {"Participant has control"});
+                        terminal_line(if owner_takeover {"Owner takeover enabled"} else {"Participant has control"});
                     }
                     Some(LocalTerminalEvent::Key(key)) if owner_takeover => {
                         if let Some(bytes) = key_event_bytes(key) { let _ = pty.input.send(PtyInput::Data(bytes)).await; }
@@ -693,7 +704,7 @@ async fn run_ssh_share_session(
                                     let id = event["participant_id"].as_str().unwrap_or_default().to_string();
                                     if !id.is_empty() {
                                         pending_approval = Some(id);
-                                        eprintln!("\r\nParticipant wants to join. Approve? [y/N]");
+                                        terminal_line("Participant wants to join. Approve? [y/N]");
                                     }
                                 }
                                 if event["type"] == "participant_reconnected" { replayed = false; }
@@ -705,7 +716,7 @@ async fn run_ssh_share_session(
                                     if let Some(id) = event["participant_id"].as_str() { connected_participants.remove(id); }
                                     if connected_participants.is_empty() {
                                         detach_deadline = Some(Instant::now() + SSH_DETACH_GRACE);
-                                        eprintln!("All participants disconnected; terminal remains available for 15 minutes.");
+                                        terminal_line("All participants disconnected; terminal remains available for 15 minutes.");
                                     }
                                 }
                             }
@@ -745,7 +756,7 @@ async fn run_ssh_share_session(
                     Some(Ok(ClientWsMessage::Close(Some(frame))))
                         if frame.reason == "share_ended" => break Ok(()),
                     Some(Ok(ClientWsMessage::Close(_))) | None => {
-                        eprintln!("Edge connection lost; reconnecting while keeping the local PTY alive...");
+                        terminal_line("Edge connection lost; reconnecting while keeping the local PTY alive...");
                         let mut reconnected = false;
                         while Instant::now() < local_expiry {
                             tokio::time::sleep(Duration::from_secs(2)).await;
