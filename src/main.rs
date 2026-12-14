@@ -593,7 +593,11 @@ async fn run_ssh_share_session(
         tokio::select! {
             maybe_bytes = pty.output.as_mut().expect("PTY output receiver").recv(), if pending_output.len() < SSH_RING_BUFFER_BYTES => {
                 let Some(bytes) = maybe_bytes else { break Ok(()); };
-                let _ = display.try_send(bytes.clone());
+                // Never drop PTY chunks from the local mirror. Missing even a
+                // single escape-sequence chunk corrupts full-screen TUIs such
+                // as Codex. The bounded channel naturally backpressures PTY
+                // reads while the owner's terminal catches up.
+                let _ = display.send(bytes.clone()).await;
                 for byte in bytes.iter().copied() {
                     if ring.len() == SSH_RING_BUFFER_BYTES { ring.pop_front(); }
                     ring.push_back(byte);
