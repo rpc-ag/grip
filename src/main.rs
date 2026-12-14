@@ -509,10 +509,12 @@ fn show_qr(url: &str) {
     for y in (0..side).step_by(2) {
         let mut row = String::new();
         for x in (0..side).step_by(2) {
-            let pattern = (u8::from(dark(x, y)) << 3)
-                | (u8::from(dark(x + 1, y)) << 2)
-                | (u8::from(dark(x, y + 1)) << 1)
-                | u8::from(dark(x + 1, y + 1));
+            // The terminal background is dark, so draw QR light modules as
+            // foreground quadrants and leave QR dark modules in the background.
+            let pattern = (u8::from(!dark(x, y)) << 3)
+                | (u8::from(!dark(x + 1, y)) << 2)
+                | (u8::from(!dark(x, y + 1)) << 1)
+                | u8::from(!dark(x + 1, y + 1));
             let glyph = QUADRANTS[pattern as usize];
             row.push_str(glyph);
         }
