@@ -78,6 +78,7 @@ export function SshShare({ shareId }: { shareId: string }) {
   const socketRef = useRef<WebSocket | null>(null);
   const sendSequence = useRef(0n);
   const receiveSequence = useRef(0n);
+  const incomingFrames = useRef<Promise<void>>(Promise.resolve());
   const sessionKey = useRef<CryptoKey | null>(null);
   const [joinToken, setJoinToken] = useState<string | null>(null);
   const [joinResult, setJoinResult] = useState<JoinResult | null>(null);
@@ -331,8 +332,9 @@ export function SshShare({ shareId }: { shareId: string }) {
     socket.onclose = () => setStatus("Disconnected — refresh this page to reconnect during the share grace period");
     socket.onerror = () => setError("The terminal connection failed.");
     socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-      void decryptFrame(new Uint8Array(event.data))
-        .then(({ frameType, payload }) => {
+      const frame = new Uint8Array(event.data);
+      const queued = incomingFrames.current.then(async () => {
+        const { frameType, payload } = await decryptFrame(frame);
           if (frameType === FRAME_TERMINAL) {
             terminal.write(payload, () => {
               pendingCredit.current += payload.length;
@@ -359,8 +361,10 @@ export function SshShare({ shareId }: { shareId: string }) {
             const sentAt = Number(new DataView(payload.buffer, payload.byteOffset, 8).getBigUint64(0, false));
             setStatus(`Connected · ${Math.max(0, Date.now() - sentAt)} ms RTT`);
           }
-        })
-        .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not decrypt session data."));
+      });
+      incomingFrames.current = queued.catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : "Could not decrypt session data.");
+      });
     };
 
     const inputSubscription = terminal.onData((data) => {
