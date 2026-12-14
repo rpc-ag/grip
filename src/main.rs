@@ -500,9 +500,8 @@ fn show_qr(url: &str) {
             && y < quiet + size
             && colors[(y - quiet) * size + (x - quiet)] == QrColor::Dark
     };
-    // Encode each 2x2 module group in one quadrant glyph. Terminals that
-    // classify these symbols as double-width still render each QR module at
-    // roughly the same physical width and height.
+    // Encode each 2x2 module group in a quadrant glyph, repeated horizontally
+    // to compensate for tall terminal cells and keep the QR close to square.
     const QUADRANTS: [&str; 16] = [
         " ", "▗", "▖", "▄", "▝", "▐", "▞", "▟", "▘", "▚", "▌", "▙", "▀", "▜", "▛", "█",
     ];
@@ -516,6 +515,7 @@ fn show_qr(url: &str) {
                 | (u8::from(!dark(x, y + 1)) << 1)
                 | u8::from(!dark(x + 1, y + 1));
             let glyph = QUADRANTS[pattern as usize];
+            row.push_str(glyph);
             row.push_str(glyph);
         }
         terminal_line(&row);
