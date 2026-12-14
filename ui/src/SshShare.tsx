@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
-import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 const JOIN_ROUTE = (shareId: string) => `/v1/ssh-shares/${shareId}/join`;
@@ -300,13 +299,26 @@ export function SshShare({ shareId }: { shareId: string }) {
     terminal.loadAddon(fit);
     terminal.loadAddon(new WebLinksAddon());
     terminal.open(terminalHost.current);
-    try {
-      terminal.loadAddon(new WebglAddon());
-    } catch {
-      // Keep the canvas renderer when WebGL is unavailable.
-    }
     fit.fit();
     terminalRef.current = terminal;
+    let disposed = false;
+    let terminalOperations = Promise.resolve();
+    const enqueueTerminalOperation = (operation: () => void | Promise<void>) => {
+      const queued = terminalOperations.then(async () => {
+        if (!disposed) await operation();
+      });
+      terminalOperations = queued.catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : "The terminal renderer failed.");
+      });
+      return terminalOperations;
+    };
+    const enqueueTerminalWrite = (data: Uint8Array | string, afterWrite?: () => void) =>
+      enqueueTerminalOperation(() => new Promise<void>((resolve) => {
+        terminal.write(data, () => {
+          afterWrite?.();
+          resolve();
+        });
+      }));
 
     const wsScheme = window.location.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(`${wsScheme}//${window.location.host}${CONNECT_ROUTE(shareId)}`);
@@ -314,6 +326,7 @@ export function SshShare({ shareId }: { shareId: string }) {
     socketRef.current = socket;
     socket.onopen = () => {
       setStatus("Connected to the local terminal");
+      terminal.focus();
       const credit = new Uint8Array(4);
       new DataView(credit.buffer).setUint32(0, INITIAL_CREDIT_BYTES, false);
       void sendEncryptedFrame(socket, FRAME_CREDIT, credit);
@@ -336,7 +349,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       const queued = incomingFrames.current.then(async () => {
         const { frameType, payload } = await decryptFrame(frame);
           if (frameType === FRAME_TERMINAL) {
-            terminal.write(payload, () => {
+            await enqueueTerminalWrite(payload, () => {
               pendingCredit.current += payload.length;
               if (pendingCredit.current >= CREDIT_ACK_THRESHOLD && socket.readyState === WebSocket.OPEN) {
                 const granted = pendingCredit.current;
@@ -355,7 +368,7 @@ export function SshShare({ shareId }: { shareId: string }) {
               setOwnerHasControl(enabled);
               setStatus(enabled ? "Owner took control; you are watching" : "You have terminal control");
             }
-            if (control.message) terminal.write(`\r\n\x1b[90m${control.message}\x1b[0m\r\n`);
+            if (control.message) await enqueueTerminalWrite(`\r\n\x1b[90m${control.message}\x1b[0m\r\n`);
           }
           if (frameType === FRAME_PING && payload.length === 8) {
             const sentAt = Number(new DataView(payload.buffer, payload.byteOffset, 8).getBigUint64(0, false));
@@ -382,10 +395,19 @@ export function SshShare({ shareId }: { shareId: string }) {
       view.setUint16(2, rows, false);
       void sendEncryptedFrame(socket, FRAME_RESIZE, size);
     });
-    const observer = new ResizeObserver(() => fit.fit());
+    let fitScheduled = false;
+    const observer = new ResizeObserver(() => {
+      if (fitScheduled) return;
+      fitScheduled = true;
+      window.requestAnimationFrame(() => {
+        fitScheduled = false;
+        void enqueueTerminalOperation(() => fit.fit());
+      });
+    });
     observer.observe(terminalHost.current);
 
     return () => {
+      disposed = true;
       observer.disconnect();
       window.clearInterval(pingTimer);
       inputSubscription.dispose();
