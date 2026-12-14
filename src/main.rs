@@ -25,7 +25,8 @@ use grip::ssh_share::{
 use grip::status::{render_live, render_plain, StatusSnapshot};
 use miette::Report;
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, PtySize};
-use qrcode::{Color as QrColor, EcLevel, QrCode};
+use qrcode::render::unicode;
+use qrcode::{EcLevel, QrCode};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::de::DeserializeOwned;
@@ -489,36 +490,14 @@ fn show_qr(url: &str) {
     let Ok(code) = QrCode::with_error_correction_level(url.as_bytes(), EcLevel::L) else {
         return;
     };
-    let size = code.width();
-    let quiet = 4usize;
-    let side = size + quiet * 2;
-    let colors = code.to_colors();
-    let dark = |x: usize, y: usize| {
-        x >= quiet
-            && x < quiet + size
-            && y >= quiet
-            && y < quiet + size
-            && colors[(y - quiet) * size + (x - quiet)] == QrColor::Dark
-    };
-    // Encode each 2x2 module group in a quadrant glyph, repeated horizontally
-    // to compensate for tall terminal cells and keep the QR close to square.
-    const QUADRANTS: [&str; 16] = [
-        " ", "▗", "▖", "▄", "▝", "▐", "▞", "▟", "▘", "▚", "▌", "▙", "▀", "▜", "▛", "█",
-    ];
-    for y in (0..side).step_by(2) {
-        let mut row = String::new();
-        for x in (0..side).step_by(2) {
-            // The terminal background is dark, so draw QR light modules as
-            // foreground quadrants and leave QR dark modules in the background.
-            let pattern = (u8::from(!dark(x, y)) << 3)
-                | (u8::from(!dark(x + 1, y)) << 2)
-                | (u8::from(!dark(x, y + 1)) << 1)
-                | u8::from(!dark(x + 1, y + 1));
-            let glyph = QUADRANTS[pattern as usize];
-            row.push_str(glyph);
-            row.push_str(glyph);
-        }
-        terminal_line(&row);
+    let rendered = code
+        .render::<unicode::Dense1x2>()
+        .quiet_zone(true)
+        .dark_color(unicode::Dense1x2::Light)
+        .light_color(unicode::Dense1x2::Dark)
+        .build();
+    for row in rendered.lines() {
+        terminal_line(row);
     }
 }
 
