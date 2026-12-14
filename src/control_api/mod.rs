@@ -208,7 +208,10 @@ pub fn router(state: ControlApiState) -> Router {
             "/v1/tunnels/:tunnel_id",
             axum::routing::delete(delete_tunnel),
         )
-        .route("/v1/ssh-shares", axum::routing::post(create_ssh_share))
+        .route(
+            "/v1/ssh-shares",
+            axum::routing::post(create_ssh_share).get(list_ssh_shares),
+        )
         .route(
             "/v1/ssh-shares/:share_id/join",
             axum::routing::post(join_ssh_share).get(ssh_share_join_status),
@@ -830,6 +833,72 @@ struct SshSharePublicInfo {
     expires_at_unix: u64,
     read_only: bool,
     require_approval: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct ListSshSharesResponse {
+    api_version: &'static str,
+    shares: Vec<SshShareSummary>,
+}
+
+#[derive(Debug, Serialize)]
+struct SshShareSummary {
+    share_id: String,
+    expires_at_unix: u64,
+    agent_connected: bool,
+    read_only: bool,
+    require_approval: bool,
+    participants: Vec<SshParticipantSummary>,
+}
+
+#[derive(Debug, Serialize)]
+struct SshParticipantSummary {
+    participant_id: String,
+    connected: bool,
+    approved: bool,
+    read_only: bool,
+}
+
+async fn list_ssh_shares(
+    State(state): State<ControlApiState>,
+    headers: HeaderMap,
+) -> Result<Json<ListSshSharesResponse>, ControlApiError> {
+    let owner_id = authenticate_owner(&state, &headers)?;
+    let shares = state
+        .ssh_shares
+        .list_owner(&owner_id)
+        .map_err(map_ssh_share_error)?;
+    let mut summaries = Vec::with_capacity(shares.len());
+    for share in shares {
+        let expires_at_unix = share
+            .expires_at
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| ControlApiError::StateUnavailable)?
+            .as_secs();
+        let participants = share
+            .participants_snapshot()
+            .map_err(map_ssh_share_error)?
+            .into_iter()
+            .map(|participant| SshParticipantSummary {
+                participant_id: participant.id,
+                connected: participant.connected,
+                approved: participant.approved,
+                read_only: participant.read_only,
+            })
+            .collect();
+        summaries.push(SshShareSummary {
+            share_id: share.id.clone(),
+            expires_at_unix,
+            agent_connected: share.agent_connected().await,
+            read_only: share.read_only,
+            require_approval: share.require_approval,
+            participants,
+        });
+    }
+    Ok(Json(ListSshSharesResponse {
+        api_version: API_VERSION,
+        shares: summaries,
+    }))
 }
 
 async fn ssh_share_public_info(

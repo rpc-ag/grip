@@ -63,6 +63,9 @@ Useful variants:
 
 ```sh
 grip ssh                                  # Share your default shell
+grip ssh list                            # List your active SSH shares/agents
+grip ssh sessions <SHARE_ID>             # List participant connection states
+grip ssh stop <SHARE_ID>                 # Revoke a share and its browser links
 grip ssh --cwd ./my-project               # Start in a local directory
 grip ssh --docker dev-container           # Share a shell inside a container
 grip ssh --ssh user@staging-box           # Bridge your OpenSSH client

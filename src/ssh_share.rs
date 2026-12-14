@@ -137,6 +137,24 @@ impl SshShareRegistry {
         Ok(share)
     }
 
+    pub fn list_owner(&self, owner_id: &str) -> Result<Vec<Arc<SshShare>>, SshShareError> {
+        let shares = self
+            .shares
+            .read()
+            .map_err(|_| SshShareError::StateUnavailable)?;
+        let mut owned = shares
+            .values()
+            .filter(|share| {
+                share.owner_id == owner_id
+                    && !share.revoked.load(Ordering::Acquire)
+                    && SystemTime::now() < share.expires_at
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        owned.sort_by(|left, right| left.id.cmp(&right.id));
+        Ok(owned)
+    }
+
     pub fn remove(&self, id: &str, owner_id: &str) -> Result<(), SshShareError> {
         let mut shares = self
             .shares
@@ -354,6 +372,36 @@ impl SshShare {
             .lock()
             .map_err(|_| SshShareError::StateUnavailable)
             .map(|participants| participants.values().filter(|value| value.approved).count())
+    }
+
+    pub fn participants_snapshot(&self) -> Result<Vec<ParticipantSession>, SshShareError> {
+        let participants = self
+            .participants
+            .lock()
+            .map_err(|_| SshShareError::StateUnavailable)?;
+        let active_driver = self
+            .active_driver
+            .lock()
+            .map_err(|_| SshShareError::StateUnavailable)?;
+        let mut snapshot = participants
+            .iter()
+            .map(|(cookie_hash, participant)| {
+                let mut participant = participant.clone();
+                if active_driver
+                    .as_ref()
+                    .is_some_and(|driver| driver != cookie_hash)
+                {
+                    participant.read_only = true;
+                }
+                participant
+            })
+            .collect::<Vec<_>>();
+        snapshot.sort_by(|left, right| left.id.cmp(&right.id));
+        Ok(snapshot)
+    }
+
+    pub async fn agent_connected(&self) -> bool {
+        self.agent_sender.lock().await.is_some()
     }
 
     pub fn revoke_participant(

@@ -60,6 +60,23 @@ async fn ssh_share_creation_is_idempotent_and_browser_join_uses_http_only_cookie
     assert_eq!(replayed.status(), StatusCode::CREATED);
     assert_eq!(read_json(replayed).await["share_id"], share_id);
 
+    let listed = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/ssh-shares")
+                .header("authorization", "Bearer ssh-owner-token")
+                .body(Body::empty())
+                .expect("share list request should be valid"),
+        )
+        .await
+        .expect("share list should complete");
+    assert_eq!(listed.status(), StatusCode::OK);
+    let listed_payload = read_json(listed).await;
+    assert_eq!(listed_payload["shares"][0]["share_id"], share_id);
+    assert_eq!(listed_payload["shares"][0]["agent_connected"], false);
+
     let share_host = format!("{share_id}.grip.local");
     let join = app
         .clone()
@@ -98,6 +115,24 @@ async fn ssh_share_creation_is_idempotent_and_browser_join_uses_http_only_cookie
         .as_str()
         .expect("participant id should be returned")
         .to_string();
+
+    let sessions = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/v1/ssh-shares")
+                .header("authorization", "Bearer ssh-owner-token")
+                .body(Body::empty())
+                .expect("share list request should be valid"),
+        )
+        .await
+        .expect("session list should complete");
+    let sessions = read_json(sessions).await;
+    assert_eq!(
+        sessions["shares"][0]["participants"][0]["participant_id"],
+        participant_id
+    );
 
     let status = app
         .clone()

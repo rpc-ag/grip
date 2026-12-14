@@ -1,3 +1,4 @@
+use crate::cli::commands::ssh::SshAction;
 use crate::cli::commands::Command;
 use crate::cli::Cli;
 use crate::profile::{resolve_profile, Profile, ProfileError};
@@ -22,6 +23,9 @@ pub enum ValidatedCommand {
     Http(HttpConfig),
     Tcp(TcpConfig),
     Ssh(SshConfig),
+    SshList,
+    SshSessions(String),
+    SshStop(String),
     Status(StatusConfig),
     Logout,
 }
@@ -114,6 +118,12 @@ pub enum CliValidationError {
         help("Use `grip ssh`, `grip ssh --docker <container>`, or `grip ssh --ssh user@host`.")
     )]
     SshTargetInvalid(String),
+    #[error("ssh share ID `{0}` is invalid")]
+    #[diagnostic(
+        code(grip::cli::ssh_share_id_invalid),
+        help("Use the share ID printed by `grip ssh` or shown by `grip ssh list`.")
+    )]
+    SshShareIdInvalid(String),
     #[error("edge base URL cannot be empty")]
     #[diagnostic(
         code(grip::cli::edge_url_empty),
@@ -169,6 +179,34 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
             })
         }
         Command::Ssh(ssh) => {
+            match ssh.action {
+                Some(SshAction::List) => {
+                    return Ok(ValidatedCli {
+                        profile,
+                        edge_base_url,
+                        command: ValidatedCommand::SshList,
+                    })
+                }
+                Some(SshAction::Sessions { share_id }) => {
+                    let share_id = normalize_ulid(share_id.as_str())
+                        .ok_or(CliValidationError::SshShareIdInvalid(share_id))?;
+                    return Ok(ValidatedCli {
+                        profile,
+                        edge_base_url,
+                        command: ValidatedCommand::SshSessions(share_id),
+                    });
+                }
+                Some(SshAction::Stop { share_id }) => {
+                    let share_id = normalize_ulid(share_id.as_str())
+                        .ok_or(CliValidationError::SshShareIdInvalid(share_id))?;
+                    return Ok(ValidatedCli {
+                        profile,
+                        edge_base_url,
+                        command: ValidatedCommand::SshStop(share_id),
+                    });
+                }
+                None => {}
+            }
             if !(60..=86_400).contains(&ssh.ttl_secs) {
                 return Err(CliValidationError::SshTtlInvalid);
             }

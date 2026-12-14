@@ -1,4 +1,4 @@
-use clap::Args;
+use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Debug, Args)]
@@ -8,6 +8,9 @@ use std::path::PathBuf;
     after_help = "\
 Examples:
   grip ssh
+  grip ssh list
+  grip ssh sessions <SHARE_ID>
+  grip ssh stop <SHARE_ID>
   grip ssh --cwd ./project
   grip ssh --docker dev-container
   grip ssh --ssh user@staging-box
@@ -25,6 +28,9 @@ Authentication:
 "
 )]
 pub struct SshCommand {
+    #[command(subcommand)]
+    pub action: Option<SshAction>,
+
     #[arg(
         long,
         value_name = "PATH",
@@ -69,4 +75,20 @@ pub struct SshCommand {
         help = "Share lifetime in seconds (60–86400)."
     )]
     pub ttl_secs: u64,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SshAction {
+    /// List your active SSH agents/shares and participant connection states.
+    List,
+    /// List participants in one SSH share.
+    Sessions {
+        #[arg(value_name = "SHARE_ID")]
+        share_id: String,
+    },
+    /// Stop an SSH share and invalidate its browser links.
+    Stop {
+        #[arg(value_name = "SHARE_ID")]
+        share_id: String,
+    },
 }

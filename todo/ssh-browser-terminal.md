@@ -1,9 +1,9 @@
 # Grip SSH: Browser Terminal Sharing Plan
 
-**Status:** Implementation in progress. The Rust CLI, in-memory edge broker,
-and browser terminal are implemented in the current working tree. The checklist
-at the end distinguishes implemented behavior from release hardening that is
-still outstanding.
+**Status:** Product architecture updated. The current v0.2.x implementation has
+one PTY shared by a browser participant. The target architecture below uses one
+long-lived local agent with a separate PTY and reconnectable session per
+participant. That multi-session model is not implemented yet.
 
 ## Product goal
 
@@ -26,10 +26,11 @@ internet.
 - Add `--cwd <path>` and `--docker <container>` so an owner can start in a
   project directory or inside a container instead of sharing their full host
   shell.
-- Make `--readonly` available for participants who should watch but not type.
-- Make owner observation explicit before a participant joins. The owner gets a
-  live read-only mirror by default and can take control only with a visible
-  hand-off notice to the participant.
+- Make `--readonly` available for sessions that should be watched without
+  participant input.
+- Make owner observation explicit before a participant joins. The owner can
+  watch each participant session from the local dashboard. Owner takeover is
+  scoped to one selected session and visibly announced to that participant.
 - Show echoed commands and terminal output. Do not capture raw keystrokes or
   no-echo input by default. Exact shell command auditing is a separate,
   shell-specific feature.
@@ -41,16 +42,23 @@ internet.
 
 ### Owner
 
-1. Run `grip ssh [--cwd ./project] [--docker <container>] [--ssh user@host]`.
-2. Grip checks the target, starts the local agent/PTY, creates an expiring
-   share at `https://<share-id>.rpc.ag/`, copies the URL to the clipboard,
-   prints a QR code, and shows a countdown.
-3. The local owner CLI becomes a session dashboard with participant count,
-   latency, connection state, `[W]atch`, `[T]ake control`, and `[K]ill` actions.
-4. Optionally use `--approve` so every participant waits in a lobby until the
-   owner accepts the request.
-5. Stop or revoke the share at any time. Revocation closes browser streams and
-   kills the local child process group.
+1. Run `grip ssh [--cwd ./project] [--docker <container>] [--ssh user@host]`
+   once. It registers one persistent local agent and opens the owner dashboard.
+2. The agent connects and keeps one stable owner endpoint, such as
+   `https://<agent-id>.rpc.ag/`. This is the owner dashboard, not a new agent
+   process per participant.
+3. Choose **New participant session**. The agent starts an independent PTY (or
+   SSH client) and prints/copies a session invite URL and QR. All invites use
+   the same base endpoint; each has a distinct session path and capability.
+4. Repeat **New participant session** for additional people. Each participant
+   gets their own shell, process group, PTY size, ring buffer, expiry, and
+   reconnect state.
+5. The dashboard lists every session and its participant label, target,
+   connected/detached/approval state, current driver, last activity, and expiry.
+   The owner can select a session to watch, take control of that session, revoke
+   one session, or stop the agent and all sessions.
+6. Optionally use `--approve` so the owner admits each new session before its
+   PTY is started.
 
 ### Participant
 
@@ -58,18 +66,59 @@ internet.
 2. See the owner's live-watch disclosure and the session's access mode.
 3. Authenticate through the short-lived join capability or wait for owner
    approval.
-4. Use a browser terminal. The owner sees the same rendered terminal output.
-5. If the browser refreshes or closes, the participant can reconnect during a
-   short detach grace period without killing a build or shell process.
+4. Use a browser terminal that controls only this participant's PTY. The owner
+   can watch its output from the dashboard.
+5. If the browser refreshes or closes, the participant can reconnect to the
+   same PTY during the detach grace period. They do not receive a new shell or
+   inherit another participant's session.
 
 ### Owner watcher
 
-- The owner can watch in the local CLI without opening a browser.
-- A read-only browser watcher can also join from another device.
-- Watchers render the participant's current terminal grid; they never resize
-  the shared PTY.
-- The owner can take control, visibly hand control back, or terminate the
-  session.
+- The owner watches sessions in the local CLI without opening a browser.
+- The owner selects which participant session to render; switching sessions
+  does not resize or send input to the other sessions.
+- A read-only browser watcher is optional and must be granted access to exactly
+  one session.
+- The owner can take control of a selected session, visibly hand control back,
+  or terminate that session.
+
+## Agent, share, participant, and session model
+
+`grip ssh` is the long-lived local agent process. It connects outbound to Grip
+and owns a stable agent identity for its lifetime. It does not require one new
+agent process for every participant. The owner dashboard creates and manages
+session resources beneath that agent.
+
+- A **share** is the invitation/authorization scope and stable public agent
+  endpoint. Participants do not receive the owner's API Bearer token.
+- A **participant session** is one isolated local PTY, Docker exec, or SSH
+  client process with its own session ID, process group, resize state, output
+  buffer, flow-control window, cipher sequence, and expiry.
+- Every participant gets a distinct one-time invite capability and session
+  link. The public base endpoint stays the same; the link's session path and
+  fragment capability select and authorize that participant's session.
+- One participant drives their PTY. The owner can watch it. Other participants
+  cannot see or control that PTY unless the owner explicitly grants a
+  session-scoped observer capability.
+- Creating another participant session never attaches that participant to an
+  existing shell. The owner can optionally make a session read-only.
+- The owner CLI shows a participant/session list, but does not expose full
+  browser IP or User-Agent by default. Let the owner set a display label or
+  accept a participant-supplied label as untrusted text.
+
+Suggested owner controls:
+
+```text
+grip ssh                    # start the agent/dashboard once
+New session                 # create a participant PTY and invite link
+Sessions                    # list/select/watch active and detached sessions
+Revoke session <session-id> # terminate one participant's PTY and invite
+Ctrl+K                      # stop all sessions and the agent
+```
+
+If a participant needs a wholly separate Codex shell, they need a separate
+participant session. Running `codex` in the owner's local watcher terminal is
+input to whichever session the owner has explicitly taken control of.
 
 ## Local target modes
 
@@ -112,11 +161,12 @@ authorizes and routes frames; the local agent owns the PTY/SSH process.
 
 ```mermaid
 flowchart LR
-  O[Owner CLI and local agent] -->|outbound authenticated channel| E[Edge session broker]
-  P[Participant browser terminal] <-->|WSS input/output| E
-  W[Owner read-only browser watcher] <-->|WSS observer stream| E
-  E <-->|encrypted terminal frames| O
-  O --> T[Local PTY, Docker PTY, or SSH client]
+  O[Owner CLI and persistent local agent] -->|outbound authenticated channel| E[Edge session broker]
+  P1[Participant 1 browser terminal] <-->|WSS for session 1| E
+  P2[Participant 2 browser terminal] <-->|WSS for session 2| E
+  E <-->|encrypted frames, routed by session| O
+  O --> T1[Session 1 PTY, Docker, or SSH client]
+  O --> T2[Session 2 PTY, Docker, or SSH client]
 ```
 
 The owner CLI locally renders the same PTY stream, so the sharer can watch
@@ -126,23 +176,29 @@ mode.
 
 ## Session persistence across refreshes
 
-Closing or refreshing a browser tab closes that WSS connection only. It must
-not terminate the local PTY immediately.
+Closing or refreshing a browser tab closes that participant's WSS connection
+only. It must not terminate that participant's local PTY immediately. The
+other participant sessions continue independently.
 
-- Keep a disconnected session detached on the owner agent for a configurable
-  grace period; start with 10–15 minutes, capped by the overall share TTL.
-- Keep a 64–256 KB volatile ring buffer of recent PTY output on the owner's
-  machine. On reconnect, replay it before live output so the prompt and recent
-  scrollback restore.
-- Keep no terminal transcript in edge storage. The local ring buffer is erased
-  on expiry, revoke, owner exit, or agent shutdown.
+- Keep each disconnected participant session detached on the owner agent for a
+  configurable grace period; start with 10–15 minutes, capped by the session
+  expiry.
+- Keep a 64–256 KB volatile ring buffer per session on the owner's machine. On
+  reconnect to that session, replay its ring before live output. Never replay
+  one participant's output to another participant.
+- Keep no terminal transcript in edge storage. Per-session ring buffers and
+  PTYs are erased on session expiry/revoke, agent exit, or cleanup.
 - Exchange the one-time join capability for a share-scoped
-  `HttpOnly; Secure; SameSite=Strict` cookie on first visit. The cookie
-  authenticates refreshes without reusing the one-time token.
-- Store the E2EE key in the browser tab's `sessionStorage` after reading it
-  from the URL fragment, then remove the fragment from the visible address.
-  A refresh in that tab retains the key; the fragment is never sent in HTTP
-  requests.
+  `HttpOnly; Secure; SameSite=Strict` resume cookie on first visit. Bind it to
+  both the agent/share and participant session. A refresh or tab close in the
+  same browser reattaches to the existing PTY during the grace period.
+- Persist the per-session E2EE key and sequence counters in origin-scoped
+  IndexedDB so closing and reopening a tab in the same browser can resume.
+  Clear them at session expiry/revoke. Remove the URL fragment after storing
+  it; never send it in HTTP requests.
+- A different browser/device cannot silently claim the existing participant
+  session. The owner can issue a fresh, short-lived resume capability for that
+  same session after verifying the participant.
 
 ## End-to-end encryption and URL handling
 
@@ -187,17 +243,17 @@ terminal frames alone.
 
 ## Multi-viewer terminal behavior
 
-- Exactly one participant is the active driver by default; additional
-  participants and the owner watcher are read-only.
-- Only the active driver controls the PTY size. Their browser sends a resize
-  frame; the local agent applies `TIOCSWINSZ` and sends `SIGWINCH` on Unix.
-- Watchers render the driver's exact columns/rows in a centered, fixed grid.
-  They do not send their local terminal dimensions to the PTY.
-- The owner can take control with a deliberate hotkey/action. A visible banner
-  announces takeover to the participant; handing control back is also visible.
-- Resize control follows the active driver when ownership changes.
-- The owner's CLI watcher shows participant count, session latency, current
-  driver, expiry, and `Take control`/`Kill` actions.
+- Each participant session has one active driver: its participant. Other
+  participants cannot type into or resize it.
+- Only that session's driver controls its PTY size. The local agent applies
+  `TIOCSWINSZ` and sends `SIGWINCH` on Unix.
+- The owner dashboard watches the selected session at its exact columns/rows.
+  The owner terminal's dimensions never resize a participant PTY unless the
+  owner takes control of that selected session.
+- Owner takeover and handback apply to one session and are visibly announced in
+  that participant's browser.
+- The owner CLI list shows session state, RTT, driver, detached deadline,
+  expiry, and per-session `Watch`/`Take control`/`Revoke` actions.
 
 ## Binary stream protocol and flow control
 
@@ -219,7 +275,8 @@ metadata visible to the edge is minimized. Authenticate frame headers so a
 relay cannot change a resize or reorder terminal bytes unnoticed.
 
 Implement a credit-based window rather than unbounded buffering. Start with
-256 KB of outstanding data per receiver and an acknowledgement each 64 KB.
+256 KB of outstanding data per participant session and an acknowledgement each
+64 KB.
 When a browser falls behind, pause PTY reads so the OS PTY buffer applies
 backpressure. If buffers reach a hard cap, detach/close the slow observer with
 a recoverable state message instead of accumulating memory or truncating the
@@ -256,22 +313,28 @@ participant stream.
 
 ## API and state model
 
-Add SSH shares as a distinct resource instead of adding `SSH` to the existing
-HTTP/TCP destination-port proxy enum.
+Add SSH agents, shares, and participant sessions as distinct resources instead
+of adding `SSH` to the existing HTTP/TCP destination-port proxy enum.
 
 Candidate operations (names are not final):
 
-- `POST /v1/ssh-shares` — create share, access policy, expiry, and target mode.
-- `GET /v1/ssh-shares` — list owner shares and participant metadata.
+- `POST /v1/ssh-shares` — create an agent/share with access policy and expiry.
+- `POST /v1/ssh-shares/:id/sessions` — create one participant PTY and issue a
+  one-time session invite capability.
+- `GET /v1/ssh-shares/:id/sessions` — list participant/session metadata for
+  the owner dashboard.
 - Agent upgrade/session endpoint — authenticate and attach the local agent.
-- Join endpoint — atomically exchange a one-time capability for a scoped
-  participant cookie.
-- Watch endpoint — allow the owner and permitted observers to attach read-only.
-- `DELETE /v1/ssh-shares/:id` — revoke all grants and terminate active streams.
+- Join endpoint — atomically exchange a one-time session capability for a
+  session-scoped resume cookie.
+- Watch endpoint — allow the owner and permitted observers to attach read-only
+  to one selected session.
+- `DELETE /v1/ssh-shares/:id/sessions/:session_id` — revoke one session and
+  terminate only its PTY/process group.
+- `DELETE /v1/ssh-shares/:id` — stop the agent and revoke all sessions.
 
-Model owner, agent, participants, watcher, active driver, TTL, detach deadline,
-and lifecycle explicitly. Keep transient PTY bytes local; persist only bounded
-share metadata if persistence is needed.
+Model owner, agent, share, participant, session, watcher, driver, TTL, detach
+deadline, resume grants, and lifecycle explicitly. Keep transient PTY bytes
+local; persist only bounded session metadata if persistence is needed.
 
 ## Milestones
 
@@ -281,14 +344,15 @@ share metadata if persistence is needed.
 2. **Session/control contracts:** define capability hashing, single-use
    exchange, cookies, agent identity, lifecycle, revocation, binary frames,
    limits, and error codes.
-3. **Unix local agent:** implement PTY launch, `--cwd`, `--docker`, `--ssh`,
-   outbound reconnect, detached TTL, local ring buffer/replay, resize, and
-   process-group cleanup.
-4. **Edge broker:** route browser and agent streams, enforce auth/expiry,
-   backpressure, active-driver arbitration, observer fan-out, and data-plane
-   encryption relay.
-5. **Browser/owner UX:** terminal UI, owner CLI watcher, optional browser
-   watcher, lobby/approval, clipboard, QR, expiry, takeover, and kill controls.
+3. **Unix local agent:** implement persistent agent lifecycle, session
+   creation/list/revoke, per-session PTYs for `--cwd`, `--docker`, and `--ssh`,
+   detached TTL, per-session ring replay, resize, and process-group cleanup.
+4. **Edge broker:** route participant frames by session ID, issue session-scoped
+   cookies/resume grants, enforce session auth/expiry, per-session backpressure,
+   observer fan-out, and data-plane encryption relay.
+5. **Browser/owner UX:** participant/session list, independent terminal tabs,
+   reconnect to the same PTY, lobby/approval, clipboard, QR, expiry, takeover,
+   and per-session kill controls.
 6. **Windows v1.1:** implement ConPTY and PowerShell support after Unix v1
    stabilizes.
 7. **Hardening/release:** threat-model review, chaos/soak coverage, bounded
@@ -298,19 +362,20 @@ share metadata if persistence is needed.
 
 - `grip ssh` starts with an actionable warning and produces a URL only after
   agent registration succeeds.
-- A browser participant can use the local environment with no inbound port
-  open; the local agent is the only bridge to the host target.
-- Owner CLI and optional browser watcher show the same live session; the owner
-  cannot inject input without an explicit, visible takeover.
-- Browser refresh restores the PTY within the detach grace period, including
-  recent scrollback from the local ring buffer, while expired/revoked sessions
-  cannot reconnect.
+- Each participant has an independent PTY/SSH client session on the selected
+  owner target, with no inbound port open; the local agent is the only bridge.
+- The owner can list and select participant sessions, watch each one, and
+  cannot inject input without an explicit, visible session-scoped takeover.
+- Browser refresh or close/reopen in the same browser restores the same PTY
+  within the detach grace period, including that session's local ring buffer.
+  A different browser needs an owner-issued resume capability.
 - Shared pages disclose observation, access mode, expiry, and the current
   active driver.
 - No raw keystrokes, no-echo secrets, or transcript are sent to persistent edge
   storage by default.
-- A viewer cannot access another share, replay a consumed token, exceed the
-  session limits, or force unbounded memory growth with a slow connection.
+- A viewer cannot access another participant session, replay an invite token,
+  exceed per-agent session limits, or force unbounded memory growth with a slow
+  connection.
 - Kill/revoke closes the process group and invalidates all edge capabilities.
 - Tests cover join, reconnect/replay, concurrent watcher, resize arbitration,
   takeover, read-only mode, approval, expiry, revoke, backpressure, hidden
@@ -318,18 +383,20 @@ share metadata if persistence is needed.
 
 ## Open questions
 
-Product choices are set for v1: PTY-first on Unix, optional OpenSSH bridge,
-one-time join capability exchanged for a scoped cookie, opt-in owner approval,
-one active participant driver, 60-minute default share TTL, and 15-minute
-disconnect grace. Exact command auditing remains out of scope; the live
-terminal mirror is the visibility mechanism.
+Product choices are set for v1: one persistent PTY-first agent on Unix,
+optional OpenSSH bridge, one independent PTY per participant session, a
+one-time session capability exchanged for a scoped cookie, opt-in owner
+approval, one driver per participant session, 60-minute default agent TTL, and
+15-minute session disconnect grace. Exact command auditing remains out of
+scope; the live terminal mirror is the visibility mechanism.
 
 ## Implementation status
 
 Implemented in the current working tree:
 
 - `grip ssh` supports local PTY, `--cwd`, `--docker`, `--ssh`, `--readonly`,
-  `--approve`, and bounded TTL options.
+  `--approve`, and bounded TTL options. `grip ssh list`, `sessions <SHARE_ID>`,
+  and `stop <SHARE_ID>` list and revoke current share/participant state.
 - Agent and participant APIs use outbound WSS, one-use join tokens, scoped
   HttpOnly cookies, approval, revocation, and in-memory routing.
 - Browser and agent terminal frames use AES-GCM with directional sequence
@@ -343,11 +410,19 @@ Implemented in the current working tree:
   kill, approval prompts, clipboard URL copy, QR output, expiry countdown, and
   participant count. Browser pages disclose observation, share mode, approval,
   and expiry. Browser ping frames display RTT.
+- The current implementation still creates one PTY shared by the entire share.
+  Participant entries in `grip ssh sessions` are browser connections to that
+  shared PTY, not independent shells. Persistent agents, independent
+  participant PTYs, and same-session reconnect after a closed tab are target
+  architecture work, not behavior provided by v0.2.x.
 
 Still needed before calling this production ready:
 
-- End-to-end scenarios and soak tests for browser refresh/replay, simultaneous
-  viewers, approval/revocation races, flow control, cleanup, and platform PTYs.
+- Per-agent session create/list/revoke APIs and an owner dashboard for watching
+  and stopping participant sessions independently.
+- End-to-end scenarios and soak tests for browser close/reopen resume,
+  simultaneous participant sessions, approval/revocation races, flow control,
+  cleanup, and platform PTYs.
 - Optional owner browser watcher, participant-to-participant driver handoff,
   OSC 52 clipboard permission flow, and confirmation UX polish.
 - Verify all supported Unix targets in CI; Windows/ConPTY remains v1.1.

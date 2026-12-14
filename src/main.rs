@@ -133,6 +133,19 @@ async fn run() -> Result<(), GripError> {
             let token = load_auth_token()?;
             run_ssh_share_session(&edge, &token, &tunnel_base_domain, ssh).await?;
         }
+        ValidatedCommand::SshList => {
+            let token = load_auth_token()?;
+            print_ssh_shares(&edge.list_ssh_shares(&token).await?.shares, None);
+        }
+        ValidatedCommand::SshSessions(share_id) => {
+            let token = load_auth_token()?;
+            print_ssh_shares(&edge.list_ssh_shares(&token).await?.shares, Some(&share_id));
+        }
+        ValidatedCommand::SshStop(share_id) => {
+            let token = load_auth_token()?;
+            edge.revoke_ssh_share(&token, &share_id).await?;
+            println!("SSH share stopped: {share_id}");
+        }
         ValidatedCommand::Status(status) => {
             let snapshot = StatusSnapshot::sample();
             if status.live {
@@ -948,6 +961,14 @@ impl EdgeClient {
         decode_empty_response(response, url).await
     }
 
+    async fn list_ssh_shares(&self, token: &str) -> Result<EdgeListSshSharesResponse, GripError> {
+        let url = format!("{}/v1/ssh-shares", self.base_url);
+        let response = self
+            .send_with_retry("GET", &url, || self.http.get(&url).bearer_auth(token))
+            .await?;
+        decode_response(response, url).await
+    }
+
     async fn revoke_ssh_share(&self, token: &str, share_id: &str) -> Result<(), GripError> {
         let url = format!("{}/v1/ssh-shares/{share_id}", self.base_url);
         let key = unique_idempotency_key("ssh-revoke", &[share_id.to_string()]);
@@ -1433,6 +1454,107 @@ struct EdgeCreateSshShareResponse {
     agent_token: String,
     join_token: String,
     expires_at_unix: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct EdgeListSshSharesResponse {
+    shares: Vec<EdgeSshShareSummary>,
+}
+
+#[derive(Debug, Deserialize)]
+struct EdgeSshShareSummary {
+    share_id: String,
+    expires_at_unix: u64,
+    agent_connected: bool,
+    read_only: bool,
+    require_approval: bool,
+    participants: Vec<EdgeSshParticipantSummary>,
+}
+
+#[derive(Debug, Deserialize)]
+struct EdgeSshParticipantSummary {
+    participant_id: String,
+    connected: bool,
+    approved: bool,
+    read_only: bool,
+}
+
+fn print_ssh_shares(shares: &[EdgeSshShareSummary], selected_share: Option<&str>) {
+    let filtered: Vec<_> = shares
+        .iter()
+        .filter(|share| selected_share.is_none_or(|id| share.share_id == id))
+        .collect();
+    if filtered.is_empty() {
+        match selected_share {
+            Some(id) => println!("No active SSH share found: {id}"),
+            None => println!("No active SSH shares. Start one with `grip ssh`."),
+        }
+        return;
+    }
+
+    if selected_share.is_none() {
+        println!("SSH AGENTS / SHARES");
+        println!("SHARE ID                        AGENT       SESSIONS  EXPIRES (UNIX)");
+    }
+    for share in filtered {
+        if selected_share.is_none() {
+            println!(
+                "{:<32} {:<11} {:>8}  {}",
+                share.share_id,
+                if share.agent_connected {
+                    "connected"
+                } else {
+                    "offline"
+                },
+                share.participants.len(),
+                share.expires_at_unix
+            );
+        } else {
+            println!("Share: {}", share.share_id);
+            println!(
+                "Agent: {}",
+                if share.agent_connected {
+                    "connected"
+                } else {
+                    "offline"
+                }
+            );
+            println!(
+                "Access: {}",
+                if share.read_only {
+                    "read-only"
+                } else {
+                    "interactive"
+                }
+            );
+            println!("Approval required: {}", share.require_approval);
+            println!("Expires (unix): {}", share.expires_at_unix);
+            if share.participants.is_empty() {
+                println!("No participant sessions.");
+            } else {
+                println!("PARTICIPANT ID                   STATE             MODE");
+                for participant in &share.participants {
+                    let state = if !participant.approved {
+                        "awaiting approval"
+                    } else if participant.connected {
+                        "connected"
+                    } else {
+                        "detached"
+                    };
+                    println!(
+                        "{:<32} {:<17} {}",
+                        participant.participant_id,
+                        state,
+                        if participant.read_only {
+                            "read-only"
+                        } else {
+                            "driver"
+                        }
+                    );
+                }
+            }
+        }
+    }
 }
 
 fn persist_auth_token(token: &str) -> Result<(), GripError> {
