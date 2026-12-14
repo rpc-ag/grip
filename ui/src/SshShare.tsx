@@ -89,6 +89,7 @@ export function SshShare({ shareId }: { shareId: string }) {
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const pendingCredit = useRef(0);
+  const outgoingFrames = useRef<Promise<void>>(Promise.resolve());
 
   const keyStorageId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}`, [shareId]);
   const sendSequenceId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}.send`, [shareId]);
@@ -247,6 +248,18 @@ export function SshShare({ shareId }: { shareId: string }) {
     return result;
   }, [sendSequenceId, shareId]);
 
+  const sendEncryptedFrame = useCallback((socket: WebSocket, frameType: number, payload: Uint8Array) => {
+    const queued = outgoingFrames.current.then(async () => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      const frame = await encryptFrame(frameType, payload);
+      if (socket.readyState === WebSocket.OPEN) socket.send(frame);
+    });
+    outgoingFrames.current = queued.catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Could not send terminal data.");
+    });
+    return outgoingFrames.current;
+  }, [encryptFrame]);
+
   const decryptFrame = useCallback(async (frame: Uint8Array) => {
     if (frame.length < HEADER_LENGTH + 16 || frame[0] !== FRAME_VERSION || frame[1] !== 1) {
       throw new Error("Received an invalid session frame.");
@@ -302,27 +315,18 @@ export function SshShare({ shareId }: { shareId: string }) {
       setStatus("Connected to the local terminal");
       const credit = new Uint8Array(4);
       new DataView(credit.buffer).setUint32(0, INITIAL_CREDIT_BYTES, false);
-      void Promise.all([
-        encryptFrame(FRAME_CREDIT, credit),
-        encryptFrame(FRAME_RESIZE, new Uint8Array([
-          (terminal.cols >> 8) & 0xff, terminal.cols & 0xff,
-          (terminal.rows >> 8) & 0xff, terminal.rows & 0xff,
-        ])),
-      ]).then(([creditFrame, resizeFrame]) => {
-        if (socket.readyState === WebSocket.OPEN) {
-          socket.send(creditFrame);
-          socket.send(resizeFrame);
-        }
-      });
+      void sendEncryptedFrame(socket, FRAME_CREDIT, credit);
+      void sendEncryptedFrame(socket, FRAME_RESIZE, new Uint8Array([
+        (terminal.cols >> 8) & 0xff, terminal.cols & 0xff,
+        (terminal.rows >> 8) & 0xff, terminal.rows & 0xff,
+      ]));
     };
     const pingTimer = window.setInterval(() => {
       if (socket.readyState !== WebSocket.OPEN) return;
       const timestamp = Date.now();
       const payload = new Uint8Array(8);
       new DataView(payload.buffer).setBigUint64(0, BigInt(timestamp), false);
-      void encryptFrame(FRAME_PING, payload).then((frame) => {
-        if (socket.readyState === WebSocket.OPEN) socket.send(frame);
-      });
+      void sendEncryptedFrame(socket, FRAME_PING, payload);
     }, 10_000);
     socket.onclose = () => setStatus("Disconnected — refresh this page to reconnect during the share grace period");
     socket.onerror = () => setError("The terminal connection failed.");
@@ -337,7 +341,7 @@ export function SshShare({ shareId }: { shareId: string }) {
                 pendingCredit.current = 0;
                 const credit = new Uint8Array(4);
                 new DataView(credit.buffer).setUint32(0, granted, false);
-                void encryptFrame(FRAME_CREDIT, credit).then((frame) => socket.send(frame));
+                void sendEncryptedFrame(socket, FRAME_CREDIT, credit);
               }
             });
           }
@@ -364,7 +368,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       if ((data.includes("\n") || data.includes("\r")) && data.length > 1 &&
           !window.confirm(`Send ${data.length} characters, including line breaks, to the shared terminal?`)) return;
       if (data.length >= 1_000 && !window.confirm(`Send ${data.length} characters to the shared terminal?`)) return;
-      void encryptFrame(FRAME_TERMINAL, new TextEncoder().encode(data)).then((frame) => socket.send(frame));
+      void sendEncryptedFrame(socket, FRAME_TERMINAL, new TextEncoder().encode(data));
     });
     const resizeSubscription = terminal.onResize(({ cols, rows }) => {
       if (joinResult.read_only || ownerHasControl || socket.readyState !== WebSocket.OPEN) return;
@@ -372,7 +376,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       const view = new DataView(size.buffer);
       view.setUint16(0, cols, false);
       view.setUint16(2, rows, false);
-      void encryptFrame(FRAME_RESIZE, size).then((frame) => socket.send(frame));
+      void sendEncryptedFrame(socket, FRAME_RESIZE, size);
     });
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(terminalHost.current);
@@ -387,7 +391,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       socketRef.current = null;
       terminalRef.current = null;
     };
-  }, [decryptFrame, encryptFrame, joinResult, noticeAccepted, ownerHasControl, shareId]);
+  }, [decryptFrame, encryptFrame, sendEncryptedFrame, joinResult, noticeAccepted, ownerHasControl, shareId]);
 
   return (
     <main className="ssh-share-shell">
