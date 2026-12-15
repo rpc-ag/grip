@@ -17,6 +17,27 @@ const FRAME_CREDIT = 0x05;
 const HEADER_LENGTH = 11;
 const INITIAL_CREDIT_BYTES = 256 * 1024;
 const CREDIT_ACK_THRESHOLD = 64 * 1024;
+const TERMINAL_THEME = {
+  background: "#0b1020",
+  foreground: "#e5e7eb",
+  cursor: "#60a5fa",
+  black: "#1e1e1e",
+  red: "#f44747",
+  green: "#23d18b",
+  yellow: "#f5f543",
+  blue: "#3b8eea",
+  magenta: "#d670d6",
+  cyan: "#29b8db",
+  white: "#e5e5e5",
+  brightBlack: "#808080",
+  brightRed: "#ff6b68",
+  brightGreen: "#4be38a",
+  brightYellow: "#ffff66",
+  brightBlue: "#6aaeff",
+  brightMagenta: "#e98be9",
+  brightCyan: "#5edcf4",
+  brightWhite: "#ffffff",
+};
 
 type JoinResult = {
   participant_id: string;
@@ -292,7 +313,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       convertEol: false,
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
       fontSize: 14,
-      theme: { background: "#0b1020", foreground: "#e5e7eb", cursor: "#60a5fa" },
+      theme: TERMINAL_THEME,
       scrollback: 2_000,
     });
     const fit = new FitAddon();
