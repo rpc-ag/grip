@@ -208,6 +208,7 @@ impl SshShare {
     }
 
     pub fn mint_join_token(&self, owner_id: &str) -> Result<String, SshShareError> {
+        self.ensure_live()?;
         self.verify_owner(owner_id)?;
         let token = random_token();
         self.join_tokens

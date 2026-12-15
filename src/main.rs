@@ -30,7 +30,7 @@ use qrcode::{EcLevel, QrCode};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::env;
 use std::io::{IsTerminal, Read, Write};
@@ -51,6 +51,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 const AUTH_TOKEN_ENV: &str = "GRIP_TOKEN";
 const AUTH_TOKEN_FILE_ENV: &str = "GRIP_AUTH_TOKEN_FILE";
+const SSH_INVITE_STATE_DIR_ENV: &str = "GRIP_SSH_STATE_DIR";
 const TUNNEL_BASE_DOMAIN_ENV: &str = "GRIP_TUNNEL_BASE_DOMAIN";
 const DEFAULT_TUNNEL_BASE_DOMAIN: &str = "grip.local";
 const HTTP_EDGE_HEARTBEAT_INTERVAL_MS_ENV: &str = "GRIP_HTTP_EDGE_HEARTBEAT_INTERVAL_MS";
@@ -142,9 +143,20 @@ async fn run() -> Result<(), GripError> {
             let token = load_auth_token()?;
             print_ssh_shares(&edge.list_ssh_shares(&token).await?.shares, Some(&share_id));
         }
+        ValidatedCommand::SshInvite(share_id) => {
+            let token = load_auth_token()?;
+            let state = load_local_ssh_invite_state(&share_id)?;
+            let invite = edge.mint_ssh_join_token(&token, &share_id).await?;
+            let url = format!(
+                "{}://{}.{}/#join={}&k={}",
+                state.scheme, share_id, state.tunnel_base_domain, invite.join_token, state.key
+            );
+            print_ssh_invite(&url, invite.expires_at_unix);
+        }
         ValidatedCommand::SshStop(share_id) => {
             let token = load_auth_token()?;
             edge.revoke_ssh_share(&token, &share_id).await?;
+            remove_local_ssh_invite_state(&share_id)?;
             println!("SSH share stopped: {share_id}");
         }
         ValidatedCommand::Status(status) => {
@@ -526,6 +538,162 @@ fn print_ssh_share_details(url: &str, expires_at_unix: u64, copy_to_clipboard: b
     );
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct LocalSshInviteState {
+    share_id: String,
+    tunnel_base_domain: String,
+    scheme: String,
+    key: String,
+    expires_at_unix: u64,
+}
+
+struct LocalSshInviteStateGuard {
+    path: PathBuf,
+}
+
+impl Drop for LocalSshInviteStateGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn ssh_invite_state_path(share_id: &str) -> Result<PathBuf, GripError> {
+    let directory = env::var(SSH_INVITE_STATE_DIR_ENV)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(|value| PathBuf::from(value).join("ssh-shares"))
+        .or_else(|| {
+            env::var("HOME")
+                .or_else(|_| env::var("USERPROFILE"))
+                .ok()
+                .map(|home| PathBuf::from(home).join(".grip").join("ssh-shares"))
+        })
+        .ok_or_else(|| {
+            CliRuntimeError::SshSessionFailed(
+                "cannot locate a private local directory for SSH invite state; set HOME or GRIP_SSH_STATE_DIR".into(),
+            )
+        })?;
+    Ok(directory.join(format!("{share_id}.json")))
+}
+
+fn persist_local_ssh_invite_state(
+    state: LocalSshInviteState,
+) -> Result<LocalSshInviteStateGuard, GripError> {
+    let path = ssh_invite_state_path(&state.share_id)?;
+    let directory = path
+        .parent()
+        .ok_or_else(|| CliRuntimeError::SshSessionFailed("invalid SSH invite state path".into()))?;
+    std::fs::create_dir_all(directory).map_err(|source| CliRuntimeError::SshInviteStateFailed {
+        path: directory.display().to_string(),
+        source,
+    })?;
+    #[cfg(unix)]
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700)).map_err(
+        |source| CliRuntimeError::SshInviteStateFailed {
+            path: directory.display().to_string(),
+            source,
+        },
+    )?;
+
+    let content = serde_json::to_vec(&state)
+        .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options
+        .open(&path)
+        .map_err(|source| CliRuntimeError::SshInviteStateFailed {
+            path: path.display().to_string(),
+            source,
+        })?;
+    if let Err(source) = file.write_all(&content).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(&path);
+        return Err(CliRuntimeError::SshInviteStateFailed {
+            path: path.display().to_string(),
+            source,
+        }
+        .into());
+    }
+    #[cfg(unix)]
+    if let Err(source) = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)) {
+        let _ = std::fs::remove_file(&path);
+        return Err(CliRuntimeError::SshInviteStateFailed {
+            path: path.display().to_string(),
+            source,
+        }
+        .into());
+    }
+    Ok(LocalSshInviteStateGuard { path })
+}
+
+fn load_local_ssh_invite_state(share_id: &str) -> Result<LocalSshInviteState, GripError> {
+    let path = ssh_invite_state_path(share_id)?;
+    let metadata =
+        std::fs::metadata(&path).map_err(|source| CliRuntimeError::SshInviteStateFailed {
+            path: path.display().to_string(),
+            source,
+        })?;
+    #[cfg(unix)]
+    if metadata.permissions().mode() & 0o077 != 0 {
+        return Err(CliRuntimeError::SshSessionFailed(format!(
+            "SSH invite state at `{}` must have mode 0600",
+            path.display()
+        ))
+        .into());
+    }
+    let bytes = std::fs::read(&path).map_err(|source| CliRuntimeError::SshInviteStateFailed {
+        path: path.display().to_string(),
+        source,
+    })?;
+    let state: LocalSshInviteState = serde_json::from_slice(&bytes)
+        .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+    if state.share_id != share_id {
+        return Err(CliRuntimeError::SshSessionFailed(
+            "local SSH invite state does not match the requested share".into(),
+        )
+        .into());
+    }
+    if state.expires_at_unix
+        <= SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+    {
+        let _ = std::fs::remove_file(path);
+        return Err(CliRuntimeError::SshSessionFailed(
+            "the share has expired; start a new `grip ssh` session".into(),
+        )
+        .into());
+    }
+    Ok(state)
+}
+
+fn remove_local_ssh_invite_state(share_id: &str) -> Result<(), GripError> {
+    let path = ssh_invite_state_path(share_id)?;
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(CliRuntimeError::SshInviteStateFailed {
+            path: path.display().to_string(),
+            source,
+        }
+        .into()),
+    }
+}
+
+fn print_ssh_invite(url: &str, expires_at_unix: u64) {
+    println!("Grip SSH invite: {url}");
+    println!("Expires at unix time {expires_at_unix}");
+    if copy_share_url(url) {
+        println!("Invite URL copied to clipboard.");
+    }
+    show_qr(url);
+    println!("This invite is single-use and joins the existing shared terminal.");
+}
+
 async fn run_ssh_share_session(
     edge: &EdgeClient,
     token: &str,
@@ -571,6 +739,13 @@ async fn run_ssh_share_session(
         created.join_token,
         URL_SAFE_NO_PAD.encode(key)
     );
+    let _invite_state = persist_local_ssh_invite_state(LocalSshInviteState {
+        share_id: created.share_id.clone(),
+        tunnel_base_domain: created.tunnel_base_domain.clone(),
+        scheme: scheme.clone(),
+        key: URL_SAFE_NO_PAD.encode(key),
+        expires_at_unix: created.expires_at_unix,
+    })?;
     print_ssh_share_details(&share_url, created.expires_at_unix, true);
     let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     let terminal_guard = match RawTerminalGuard::enter(interactive) {
@@ -948,6 +1123,18 @@ impl EdgeClient {
                         "read_only": read_only,
                     }))
             })
+            .await?;
+        decode_response(response, url).await
+    }
+
+    async fn mint_ssh_join_token(
+        &self,
+        token: &str,
+        share_id: &str,
+    ) -> Result<EdgeMintSshInviteResponse, GripError> {
+        let url = format!("{}/v1/ssh-shares/{share_id}/invites", self.base_url);
+        let response = self
+            .send_with_retry("POST", &url, || self.http.post(&url).bearer_auth(token))
             .await?;
         decode_response(response, url).await
     }
@@ -1493,6 +1680,12 @@ struct EdgeCreateSshShareResponse {
     share_id: String,
     tunnel_base_domain: String,
     agent_token: String,
+    join_token: String,
+    expires_at_unix: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct EdgeMintSshInviteResponse {
     join_token: String,
     expires_at_unix: u64,
 }

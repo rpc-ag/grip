@@ -4,12 +4,13 @@ use std::path::PathBuf;
 #[derive(Debug, Args)]
 #[command(
     about = "Share a local terminal through a browser session.",
-    long_about = "Start a locally managed PTY (or bridge an OpenSSH target) and share it through a browser terminal. The owner watches output in this terminal. The local agent connects outward, so no inbound port is required. The browser participant does not need Grip or Cargo installed. The participant can run commands with the permissions of the selected target; visible terminal output is shared with the owner. Non-echoed password input is not mirrored. macOS and Linux are supported for the local PTY.",
+    long_about = "Start a locally managed PTY (or bridge an OpenSSH target) and share it through a browser terminal. The owner watches output in this terminal. The local agent connects outward, so no inbound port is required. The browser participant does not need Grip or Cargo installed. The participant can run commands with the permissions of the selected target; visible terminal output is shared with the owner. Non-echoed password input is not mirrored. macOS and Linux are supported for the local PTY. Use `grip ssh invite <SHARE_ID>` to mint a separate one-use link for another participant; every invite joins the same shared PTY, with one driver and other viewers read-only.",
     after_help = "\
 Examples:
   grip ssh
   grip ssh list
   grip ssh sessions <SHARE_ID>
+  grip ssh invite <SHARE_ID>
   grip ssh stop <SHARE_ID>
   grip ssh --cwd ./project
   grip ssh --docker dev-container
@@ -84,6 +85,11 @@ pub enum SshAction {
     List,
     /// List participants in one SSH share.
     Sessions {
+        #[arg(value_name = "SHARE_ID")]
+        share_id: String,
+    },
+    /// Mint a new one-time browser invite for an active share.
+    Invite {
         #[arg(value_name = "SHARE_ID")]
         share_id: String,
     },

@@ -25,6 +25,7 @@ pub enum ValidatedCommand {
     Ssh(SshConfig),
     SshList,
     SshSessions(String),
+    SshInvite(String),
     SshStop(String),
     Status(StatusConfig),
     Logout,
@@ -194,6 +195,15 @@ pub fn validate(cli: Cli) -> Result<ValidatedCli, CliValidationError> {
                         profile,
                         edge_base_url,
                         command: ValidatedCommand::SshSessions(share_id),
+                    });
+                }
+                Some(SshAction::Invite { share_id }) => {
+                    let share_id = normalize_ulid(share_id.as_str())
+                        .ok_or(CliValidationError::SshShareIdInvalid(share_id))?;
+                    return Ok(ValidatedCli {
+                        profile,
+                        edge_base_url,
+                        command: ValidatedCommand::SshInvite(share_id),
                     });
                 }
                 Some(SshAction::Stop { share_id }) => {

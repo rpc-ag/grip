@@ -217,6 +217,10 @@ pub fn router(state: ControlApiState) -> Router {
             axum::routing::post(join_ssh_share).get(ssh_share_join_status),
         )
         .route(
+            "/v1/ssh-shares/:share_id/invites",
+            axum::routing::post(mint_ssh_share_invite),
+        )
+        .route(
             "/v1/ssh-shares/:share_id",
             axum::routing::get(ssh_share_public_info).delete(delete_ssh_share),
         )
@@ -394,6 +398,7 @@ struct UiSession {
 enum OwnerMutationAction {
     CreateTunnel,
     CreateSshShare,
+    CreateSshInvite,
     DeleteTunnel,
 }
 
@@ -402,6 +407,7 @@ impl OwnerMutationAction {
         match self {
             Self::CreateTunnel => "create_tunnel",
             Self::CreateSshShare => "create_ssh_share",
+            Self::CreateSshInvite => "create_ssh_invite",
             Self::DeleteTunnel => "delete_tunnel",
         }
     }
@@ -410,6 +416,7 @@ impl OwnerMutationAction {
         match self {
             Self::CreateTunnel => OWNER_CREATE_RATE_LIMIT_MAX,
             Self::CreateSshShare => OWNER_CREATE_RATE_LIMIT_MAX,
+            Self::CreateSshInvite => OWNER_CREATE_RATE_LIMIT_MAX,
             Self::DeleteTunnel => OWNER_DELETE_RATE_LIMIT_MAX,
         }
     }
@@ -804,6 +811,13 @@ struct CreateSshShareResponse {
     expires_at_unix: u64,
 }
 
+#[derive(Debug, Serialize)]
+struct MintSshShareInviteResponse {
+    api_version: &'static str,
+    join_token: String,
+    expires_at_unix: u64,
+}
+
 #[derive(Debug, Deserialize)]
 struct JoinSshShareRequest {
     join_token: String,
@@ -997,6 +1011,44 @@ async fn create_ssh_share(
         .map_err(map_idempotency_error)?;
 
     Ok((StatusCode::CREATED, Json(response_payload)).into_response())
+}
+
+async fn mint_ssh_share_invite(
+    State(state): State<ControlApiState>,
+    Path(share_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<MintSshShareInviteResponse>, ControlApiError> {
+    let owner_id = authenticate_owner(&state, &headers)?;
+    let now = SystemTime::now();
+    {
+        let mut store = state
+            .store
+            .lock()
+            .map_err(|_| ControlApiError::StateUnavailable)?;
+        enforce_owner_mutation_rate_limit(
+            &mut store,
+            &owner_id,
+            OwnerMutationAction::CreateSshInvite,
+            now,
+        )?;
+    }
+    let share = state
+        .ssh_shares
+        .get(&share_id)
+        .map_err(map_ssh_share_error)?;
+    let join_token = share
+        .mint_join_token(&owner_id)
+        .map_err(map_ssh_share_error)?;
+    let expires_at_unix = share
+        .expires_at
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| ControlApiError::StateUnavailable)?
+        .as_secs();
+    Ok(Json(MintSshShareInviteResponse {
+        api_version: API_VERSION,
+        join_token,
+        expires_at_unix,
+    }))
 }
 
 async fn join_ssh_share(

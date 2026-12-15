@@ -97,6 +97,12 @@ pub enum CliRuntimeError {
         #[source]
         source: std::io::Error,
     },
+    #[error("failed to access local SSH invite state at `{path}`")]
+    SshInviteStateFailed {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
     #[error("edge request to `{url}` failed")]
     EdgeRequestFailed {
         url: String,
@@ -145,6 +151,7 @@ impl Diagnostic for CliRuntimeError {
             Self::AuthTokenStoreFailed { .. } => "grip::cli::auth_token_store_failed",
             Self::AuthTokenClearFailed { .. } => "grip::cli::auth_token_clear_failed",
             Self::AuthTokenReadFailed { .. } => "grip::cli::auth_token_read_failed",
+            Self::SshInviteStateFailed { .. } => "grip::cli::ssh_invite_state_failed",
             Self::EdgeRequestFailed { .. } => "grip::cli::edge_request_failed",
             Self::EdgeResponseInvalid { .. } => "grip::cli::edge_response_invalid",
             Self::HttpRelayBindFailed { .. } => "grip::cli::http_relay_bind_failed",
@@ -169,6 +176,9 @@ impl Diagnostic for CliRuntimeError {
             Self::AuthTokenClearFailed { .. } => "Check file permissions and retry.",
             Self::AuthTokenReadFailed { .. } => {
                 "Run `grip login --token <TOKEN>` to refresh local auth state."
+            }
+            Self::SshInviteStateFailed { .. } => {
+                "Keep the `grip ssh` owner process running and ensure `~/.grip/ssh-shares` is private and writable."
             }
             Self::EdgeRequestFailed { .. } => "Verify edge health and connectivity, then retry.",
             Self::EdgeResponseInvalid { .. } => {

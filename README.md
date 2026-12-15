@@ -45,8 +45,20 @@ Then start a share:
 grip ssh --cwd ./my-project --approve
 ```
 
-The command prints and copies a one-time share URL, displays a QR code, and
-keeps the local session open. Send the URL to the participant. With
+The command prints and copies a one-time invite URL, displays a QR code, and
+keeps the local session open. Send that URL to one participant. To invite
+another person while the share is running, mint a fresh one-time link:
+
+```sh
+grip ssh invite <SHARE_ID>
+```
+
+`grip ssh invite` copies and displays a new URL/QR for the same share. Grip
+keeps the end-to-end key in a mode-`0600` file under `~/.grip/ssh-shares` only
+while the owner process is running, then removes it. Each invite can be
+redeemed once; a browser refresh uses that participant's session cookie.
+All invitees join the same PTY: one participant can drive it at a time and
+other participants watch. With
 `--approve`, press `y` in the owner terminal to admit a participant or `n` to
 decline. Without `--approve`, anyone with the URL can join until it expires.
 The browser page explains that the owner can watch terminal output and visible
@@ -67,6 +79,7 @@ Useful variants:
 grip ssh                                  # Share your default shell
 grip ssh list                            # List your active SSH shares/agents
 grip ssh sessions <SHARE_ID>             # List participant connection states
+grip ssh invite <SHARE_ID>                # Mint a one-time link for another participant
 grip ssh stop <SHARE_ID>                 # Revoke a share and its browser links
 grip ssh --cwd ./my-project               # Start in a local directory
 grip ssh --docker dev-container           # Share a shell inside a container
