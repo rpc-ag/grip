@@ -4,7 +4,7 @@ use std::path::PathBuf;
 #[derive(Debug, Args)]
 #[command(
     about = "Share a local terminal through a browser session.",
-    long_about = "Start a locally managed PTY (or bridge an OpenSSH target) and share it through a browser terminal. The owner watches output in this terminal. The local agent connects outward, so no inbound port is required. The browser participant does not need Grip or Cargo installed. The participant can run commands with the permissions of the selected target; visible terminal output is shared with the owner. Non-echoed password input is not mirrored. Exiting the default local shell starts a fresh shell on the same share. An exited SSH or Docker target leaves the share open and can be restarted by the owner with Ctrl+R. Use `grip ssh invite <SHARE_ID>` to mint a separate one-use link for another participant; every invite joins the same shared PTY, with one driver and other viewers read-only. macOS and Linux are supported for the local PTY.",
+    long_about = "Start a locally managed PTY (or bridge an OpenSSH target) and share it through a browser terminal. The owner watches output in this terminal. The local agent connects outward, so no inbound port is required. The browser participant does not need Grip or Cargo installed. The participant can run commands with the permissions of the selected target; visible terminal output is shared with the owner. Non-echoed password input is not mirrored. When a target exits, the share remains open; reconnect from the browser or press Ctrl+R in the owner terminal to start a new target. Use `grip ssh invite <SHARE_ID>` to mint a separate one-use link for another participant; every invite joins the same shared PTY, with one driver and other viewers read-only. macOS and Linux are supported for the local PTY.",
     after_help = "\
 Examples:
   grip ssh
@@ -20,7 +20,7 @@ Examples:
 Owner controls:
   Ctrl+W  Toggle local PTY output watch (off by default)
   Ctrl+G  Toggle owner input control (the browser is notified)
-  Ctrl+R  Restart an exited SSH/Docker target
+  Ctrl+R  Restart an exited terminal target
   Ctrl+K  End the share and terminate the local PTY
   Ctrl+C  Also ends the share while the owner is watching
   q       End the share while the owner is watching

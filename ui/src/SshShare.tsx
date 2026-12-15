@@ -121,6 +121,10 @@ export function SshShare({ shareId }: { shareId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ownerHasControl, setOwnerHasControl] = useState(false);
+  const [targetExited, setTargetExited] = useState(false);
+  const [targetRestarting, setTargetRestarting] = useState(false);
+  const targetExitedRef = useRef(false);
+  const targetRestartingRef = useRef(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const pendingCredit = useRef(0);
@@ -444,9 +448,25 @@ export function SshShare({ shareId }: { shareId: string }) {
             const control = JSON.parse(new TextDecoder().decode(payload)) as { type?: string; message?: string };
             if (control.type === "replay_end") replaying.current = false;
             if (control.type === "session_closed") setStatus("The owner ended this share");
-            if (control.type === "target_exited") setStatus("Terminal target ended; waiting for the owner to restart it");
-            if (control.type === "target_restarting") setStatus("The shell exited; starting a fresh terminal");
-            if (control.type === "target_restarted") setStatus("Terminal target restarted");
+            if (control.type === "target_exited") {
+              targetExitedRef.current = true;
+              targetRestartingRef.current = false;
+              setTargetExited(true);
+              setTargetRestarting(false);
+              setStatus("Terminal session ended");
+            }
+            if (control.type === "target_restarting") {
+              targetRestartingRef.current = true;
+              setTargetRestarting(true);
+              setStatus("Starting a new terminal session…");
+            }
+            if (control.type === "target_restarted") {
+              targetExitedRef.current = false;
+              targetRestartingRef.current = false;
+              setTargetExited(false);
+              setTargetRestarting(false);
+              setStatus("Terminal session restarted");
+            }
             if (control.type === "owner_takeover") {
               const enabled = Boolean((control as { enabled?: boolean }).enabled);
               setOwnerHasControl(enabled);
@@ -465,14 +485,14 @@ export function SshShare({ shareId }: { shareId: string }) {
     };
 
     const inputSubscription = terminal.onData((data) => {
-      if (replaying.current || joinResult.read_only || ownerHasControl || socket.readyState !== WebSocket.OPEN) return;
+      if (replaying.current || targetExitedRef.current || targetRestartingRef.current || joinResult.read_only || ownerHasControl || socket.readyState !== WebSocket.OPEN) return;
       if ((data.includes("\n") || data.includes("\r")) && data.length > 1 &&
           !window.confirm(`Send ${data.length} characters, including line breaks, to the shared terminal?`)) return;
       if (data.length >= 1_000 && !window.confirm(`Send ${data.length} characters to the shared terminal?`)) return;
       void sendEncryptedFrame(socket, FRAME_TERMINAL, new TextEncoder().encode(data));
     });
     const resizeSubscription = terminal.onResize(({ cols, rows }) => {
-      if (joinResult.read_only || ownerHasControl || socket.readyState !== WebSocket.OPEN) return;
+      if (targetExitedRef.current || targetRestartingRef.current || joinResult.read_only || ownerHasControl || socket.readyState !== WebSocket.OPEN) return;
       const size = new Uint8Array(4);
       const view = new DataView(size.buffer);
       view.setUint16(0, cols, false);
@@ -542,6 +562,26 @@ export function SshShare({ shareId }: { shareId: string }) {
         {joinResult?.state === "pending_approval" && (
           <button type="button" disabled={busy} onClick={() => void join()}>
             Check approval
+          </button>
+        )}
+        {joinResult?.state === "connected" && targetExited && !joinResult.read_only && !ownerHasControl && (
+          <button
+            type="button"
+            disabled={targetRestarting || socketRef.current?.readyState !== WebSocket.OPEN}
+            onClick={() => {
+              const socket = socketRef.current;
+              if (!socket || socket.readyState !== WebSocket.OPEN) return;
+              targetRestartingRef.current = true;
+              setTargetRestarting(true);
+              setStatus("Starting a new terminal session…");
+              void sendEncryptedFrame(
+                socket,
+                FRAME_CONTROL,
+                new TextEncoder().encode(JSON.stringify({ type: "target_restart" })),
+              );
+            }}
+          >
+            {targetRestarting ? "Starting terminal…" : "Rejoin terminal"}
           </button>
         )}
         {error && <p role="alert">{error}</p>}

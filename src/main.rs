@@ -385,6 +385,16 @@ fn spawn_local_pty(target: &SshTarget) -> Result<PtyRuntime, GripError> {
     })
 }
 
+fn spawn_local_pty_with_size(
+    target: &SshTarget,
+    cols: u16,
+    rows: u16,
+) -> Result<PtyRuntime, GripError> {
+    let pty = spawn_local_pty(target)?;
+    let _ = pty.input.try_send(PtyInput::Resize { cols, rows });
+    Ok(pty)
+}
+
 fn local_terminal_events(interactive: bool) -> mpsc::Receiver<LocalTerminalEvent> {
     let (sender, receiver) = mpsc::channel(64);
     if interactive {
@@ -781,7 +791,6 @@ async fn run_ssh_share_session(
     let mut target_exit_reason: Option<String> = None;
     let mut target_exit_notified = false;
     let mut last_pty_size = (100u16, 30u16);
-    let mut local_shell_restarts = VecDeque::<Instant>::new();
     let mut replayed = false;
     let mut pending_approval: Option<String> = None;
     let mut detach_deadline: Option<Instant> = None;
@@ -862,12 +871,12 @@ async fn run_ssh_share_session(
                         if !target_available
                             && key.modifiers.contains(KeyModifiers::CONTROL)
                             && matches!(key.code, KeyCode::Char('r'|'R')) => {
-                        match spawn_local_pty(&config.target) {
+                        match spawn_local_pty_with_size(
+                            &config.target,
+                            last_pty_size.0,
+                            last_pty_size.1,
+                        ) {
                             Ok(restarted) => {
-                                let _ = restarted.input.try_send(PtyInput::Resize {
-                                    cols: last_pty_size.0,
-                                    rows: last_pty_size.1,
-                                });
                                 pty = restarted;
                                 target_available = true;
                                 target_exit_reason = None;
@@ -964,6 +973,40 @@ async fn run_ssh_share_session(
                                 )
                                 .await?;
                             }
+                            FRAME_CONTROL if !config.readonly && !target_available => {
+                                let request = serde_json::from_slice::<serde_json::Value>(&payload);
+                                if request.is_ok_and(|request| request["type"] == "target_restart") {
+                                    match spawn_local_pty_with_size(
+                                        &config.target,
+                                        last_pty_size.0,
+                                        last_pty_size.1,
+                                    ) {
+                                        Ok(restarted) => {
+                                            pty = restarted;
+                                            target_available = true;
+                                            target_exit_reason = None;
+                                            target_exit_notified = false;
+                                            terminal_line("Terminal target restarted from the browser.");
+                                            let frame = encrypt_target_state(
+                                                &mut cipher,
+                                                "target_restarted",
+                                                "A new terminal is ready.",
+                                            )?;
+                                            let _ = ws_tx.send(ClientWsMessage::Binary(frame)).await;
+                                        }
+                                        Err(error) => {
+                                            let message = format!("Could not restart terminal target: {error}");
+                                            terminal_line(&message);
+                                            let frame = encrypt_target_state(
+                                                &mut cipher,
+                                                "target_exited",
+                                                &message,
+                                            )?;
+                                            let _ = ws_tx.send(ClientWsMessage::Binary(frame)).await;
+                                        }
+                                    }
+                                }
+                            }
                             grip::ssh_share::FRAME_PING => {
                                 let pong = cipher.encrypt(grip::ssh_share::FRAME_PING, &payload)
                                     .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
@@ -1015,78 +1058,19 @@ async fn run_ssh_share_session(
                 }
                 if let Some(reason) = target_exit_reason.clone() {
                     if pty.output.is_none() && !target_exit_notified {
-                        if local_shell_target {
-                            while local_shell_restarts
-                                .front()
-                                .is_some_and(|started| started.elapsed() > Duration::from_secs(60))
-                            {
-                                local_shell_restarts.pop_front();
-                            }
-                            if local_shell_restarts.len() >= 5 {
-                                let message = "Local shell exited repeatedly. Press Ctrl+R to retry.";
-                                terminal_line(message);
-                                let frame = encrypt_target_state(
-                                    &mut cipher,
-                                    "target_exited",
-                                    message,
-                                )?;
-                                let _ = ws_tx.send(ClientWsMessage::Binary(frame)).await;
-                                target_exit_notified = true;
-                            } else {
-                                local_shell_restarts.push_back(Instant::now());
-                                terminal_line(&format!("{reason}; starting a fresh local shell."));
-                                let restarting = encrypt_target_state(
-                                    &mut cipher,
-                                    "target_restarting",
-                                    "The shell exited; starting a fresh local shell.",
-                                )?;
-                                let _ = ws_tx.send(ClientWsMessage::Binary(restarting)).await;
-                                tokio::time::sleep(Duration::from_millis(250)).await;
-                                match spawn_local_pty(&config.target) {
-                                    Ok(restarted) => {
-                                        let _ = restarted.input.try_send(PtyInput::Resize {
-                                            cols: last_pty_size.0,
-                                            rows: last_pty_size.1,
-                                        });
-                                        pty = restarted;
-                                        target_available = true;
-                                        target_exit_reason = None;
-                                        target_exit_notified = false;
-                                        let frame = encrypt_target_state(
-                                            &mut cipher,
-                                            "target_restarted",
-                                            "A fresh local shell is ready.",
-                                        )?;
-                                        let _ = ws_tx.send(ClientWsMessage::Binary(frame)).await;
-                                    }
-                                    Err(error) => {
-                                        let message = format!(
-                                            "Could not restart local shell: {error}. Press Ctrl+R to retry."
-                                        );
-                                        terminal_line(&message);
-                                        let frame = encrypt_target_state(
-                                            &mut cipher,
-                                            "target_exited",
-                                            &message,
-                                        )?;
-                                        let _ = ws_tx.send(ClientWsMessage::Binary(frame)).await;
-                                        target_exit_notified = true;
-                                    }
-                                }
-                            }
+                        let message = if local_shell_target {
+                            format!("The shell exited ({reason}). Start a new shell from the browser or press Ctrl+R.")
                         } else {
-                            let message = format!(
-                                "The SSH/Docker target ended ({reason}). Press Ctrl+R to reconnect."
-                            );
-                            terminal_line(&message);
-                            let frame = encrypt_target_state(
-                                &mut cipher,
-                                "target_exited",
-                                &message,
-                            )?;
-                            let _ = ws_tx.send(ClientWsMessage::Binary(frame)).await;
-                            target_exit_notified = true;
-                        }
+                            format!("The SSH/Docker target ended ({reason}). Start a new target from the browser or press Ctrl+R.")
+                        };
+                        terminal_line(&message);
+                        let frame = encrypt_target_state(
+                            &mut cipher,
+                            "target_exited",
+                            &message,
+                        )?;
+                        let _ = ws_tx.send(ClientWsMessage::Binary(frame)).await;
+                        target_exit_notified = true;
                     }
                 }
             }
