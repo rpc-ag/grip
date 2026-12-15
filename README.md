@@ -57,6 +57,9 @@ grip ssh invite <SHARE_ID>
 keeps the end-to-end key in a mode-`0600` file under `~/.grip/ssh-shares` only
 while the owner process is running, then removes it. Each invite can be
 redeemed once; a browser refresh uses that participant's session cookie.
+Reopen the same invite in the same browser to rejoin that participant session
+until the share expires. For a different browser or person, mint another
+invite.
 All invitees join the same PTY: one participant can drive it at a time and
 other participants watch. With
 `--approve`, press `y` in the owner terminal to admit a participant or `n` to

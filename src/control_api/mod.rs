@@ -1104,8 +1104,18 @@ async fn join_ssh_share(
             .map_err(|_| ControlApiError::StateUnavailable)?
             .as_secs(),
     };
-    let cookie =
-        build_ssh_participant_cookie(&share_id, &cookie_token, should_set_secure_cookie(&headers));
+    let cookie_max_age_secs = share
+        .expires_at
+        .duration_since(SystemTime::now())
+        .unwrap_or_default()
+        .as_secs()
+        .max(1);
+    let cookie = build_ssh_participant_cookie(
+        &share_id,
+        &cookie_token,
+        should_set_secure_cookie(&headers),
+        cookie_max_age_secs,
+    );
     Ok((
         StatusCode::OK,
         [(header::SET_COOKIE, cookie)],
@@ -2250,7 +2260,12 @@ fn ssh_participant_cookie_from_headers(headers: &HeaderMap) -> Option<String> {
     }
 }
 
-fn build_ssh_participant_cookie(share_id: &str, value: &str, secure: bool) -> String {
+fn build_ssh_participant_cookie(
+    share_id: &str,
+    value: &str,
+    secure: bool,
+    max_age_secs: u64,
+) -> String {
     let mut cookie = Cookie::new(SSH_PARTICIPANT_COOKIE_NAME.to_string(), value.to_string());
     cookie.set_path(format!("/v1/ssh-shares/{share_id}"));
     cookie.set_http_only(true);
@@ -2258,7 +2273,7 @@ fn build_ssh_participant_cookie(share_id: &str, value: &str, secure: bool) -> St
     if secure {
         cookie.set_secure(true);
     }
-    cookie.to_string()
+    format!("{cookie}; Max-Age={max_age_secs}")
 }
 
 fn same_origin_request(headers: &HeaderMap) -> bool {

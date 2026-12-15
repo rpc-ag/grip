@@ -93,6 +93,18 @@ async function importSessionKey(raw: Uint8Array): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
+function persistSequence(primaryKey: string, fallbackKey: string, value: string) {
+  try {
+    localStorage.setItem(primaryKey, value);
+  } catch {
+    try {
+      sessionStorage.setItem(fallbackKey, value);
+    } catch {
+      // Keep the in-memory counter for this connection if storage is blocked.
+    }
+  }
+}
+
 export function SshShare({ shareId }: { shareId: string }) {
   const terminalHost = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -114,8 +126,10 @@ export function SshShare({ shareId }: { shareId: string }) {
   const outgoingFrames = useRef<Promise<void>>(Promise.resolve());
 
   const keyStorageId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}`, [shareId]);
-  const sendSequenceId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}.send`, [shareId]);
-  const receiveSequenceId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}.receive`, [shareId]);
+  const legacySendSequenceId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}.send`, [shareId]);
+  const legacyReceiveSequenceId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}.receive`, [shareId]);
+  const activeSendSequenceId = useRef(legacySendSequenceId);
+  const activeReceiveSequenceId = useRef(legacyReceiveSequenceId);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.slice(1));
@@ -131,8 +145,8 @@ export function SshShare({ shareId }: { shareId: string }) {
       }
     }
 
-    const storedSendSequence = sessionStorage.getItem(sendSequenceId);
-    const storedReceiveSequence = sessionStorage.getItem(receiveSequenceId);
+    const storedSendSequence = sessionStorage.getItem(legacySendSequenceId);
+    const storedReceiveSequence = sessionStorage.getItem(legacyReceiveSequenceId);
     if (storedSendSequence && /^\d+$/.test(storedSendSequence)) {
       sendSequence.current = BigInt(storedSendSequence);
     }
@@ -164,7 +178,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       socketRef.current?.close(1000, "page closed");
       socketRef.current = null;
     };
-  }, [keyStorageId, receiveSequenceId, sendSequenceId]);
+  }, [keyStorageId, legacyReceiveSequenceId, legacySendSequenceId]);
 
   useEffect(() => {
     let active = true;
@@ -181,6 +195,25 @@ export function SshShare({ shareId }: { shareId: string }) {
     return (await response.json()) as JoinResult;
   }, [shareId]);
 
+  const bindParticipantSequences = useCallback((participantId: string) => {
+    const sendId = `${SESSION_KEY_PREFIX}${shareId}.${participantId}.send`;
+    const receiveId = `${SESSION_KEY_PREFIX}${shareId}.${participantId}.receive`;
+    let storedSend: string | null = null;
+    let storedReceive: string | null = null;
+    try {
+      storedSend = localStorage.getItem(sendId);
+      storedReceive = localStorage.getItem(receiveId);
+    } catch {
+      // Fall back to tab-scoped counters if persistent browser storage is blocked.
+    }
+    storedSend ??= sessionStorage.getItem(legacySendSequenceId);
+    storedReceive ??= sessionStorage.getItem(legacyReceiveSequenceId);
+    sendSequence.current = storedSend && /^\d+$/.test(storedSend) ? BigInt(storedSend) : 0n;
+    receiveSequence.current = storedReceive && /^\d+$/.test(storedReceive) ? BigInt(storedReceive) : 0n;
+    activeSendSequenceId.current = sendId;
+    activeReceiveSequenceId.current = receiveId;
+  }, [legacyReceiveSequenceId, legacySendSequenceId, shareId]);
+
   const join = useCallback(async () => {
     setError("");
     setBusy(true);
@@ -192,6 +225,7 @@ export function SshShare({ shareId }: { shareId: string }) {
         sessionKey.current = await importSessionKey(keyBytes);
       }
 
+      let result: JoinResult | null = null;
       if (joinToken) {
         const response = await fetch(JOIN_ROUTE(shareId), {
           method: "POST",
@@ -201,24 +235,30 @@ export function SshShare({ shareId }: { shareId: string }) {
         });
         if (!response.ok) {
           const payload = await response.json().catch(() => null);
-          throw new Error(payload?.error?.message ?? `Could not join share (${response.status}).`);
+          // The one-use invite token may already have been redeemed by this
+          // participant. Reuse the HttpOnly cookie when the same link is
+          // reopened after closing or refreshing the page.
+          result = await loadJoinStatus();
+          if (!result) {
+            throw new Error(payload?.error?.message ?? `Could not join share (${response.status}).`);
+          }
+        } else {
+          result = (await response.json()) as JoinResult;
         }
-        const result = (await response.json()) as JoinResult;
         setJoinToken(null);
-        setJoinResult(result);
-        setStatus(result.state === "connected" ? "Connected" : "Waiting for the owner to approve you…");
       } else {
-        const result = await loadJoinStatus();
+        result = await loadJoinStatus();
         if (!result) throw new Error("No active browser session was found. Reopen your share link.");
-        setJoinResult(result);
-        setStatus(result.state === "connected" ? "Connected" : "Waiting for the owner to approve you…");
       }
+      bindParticipantSequences(result.participant_id);
+      setJoinResult(result);
+      setStatus(result.state === "connected" ? "Connected" : "Waiting for the owner to approve you…");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not join this share.");
     } finally {
       setBusy(false);
     }
-  }, [joinToken, keyStorageId, loadJoinStatus, shareId]);
+  }, [bindParticipantSequences, joinToken, keyStorageId, loadJoinStatus, shareId]);
 
   useEffect(() => {
     if (joinResult?.state !== "pending_approval") return;
@@ -251,7 +291,11 @@ export function SshShare({ shareId }: { shareId: string }) {
     if (!key) throw new Error("The session key is not available.");
     const sequence = sendSequence.current;
     sendSequence.current += 1n;
-    sessionStorage.setItem(sendSequenceId, sendSequence.current.toString());
+    persistSequence(
+      activeSendSequenceId.current,
+      legacySendSequenceId,
+      sendSequence.current.toString(),
+    );
     const sequenceBytes = encodeFrameSequence(sequence);
     const header = new Uint8Array([FRAME_VERSION, 0, frameType]);
     const ciphertext = await crypto.subtle.encrypt(
@@ -268,7 +312,7 @@ export function SshShare({ shareId }: { shareId: string }) {
     result.set(sequenceBytes, 3);
     result.set(new Uint8Array(ciphertext), HEADER_LENGTH);
     return result;
-  }, [sendSequenceId, shareId]);
+  }, [legacySendSequenceId, shareId]);
 
   const sendEncryptedFrame = useCallback((socket: WebSocket, frameType: number, payload: Uint8Array) => {
     const queued = outgoingFrames.current.then(async () => {
@@ -290,7 +334,11 @@ export function SshShare({ shareId }: { shareId: string }) {
     const sequence = new DataView(sequenceBytes.buffer, sequenceBytes.byteOffset, sequenceBytes.byteLength).getBigUint64(0, false);
     if (sequence !== receiveSequence.current) throw new Error("Session frame sequence is invalid.");
     receiveSequence.current += 1n;
-    sessionStorage.setItem(receiveSequenceId, receiveSequence.current.toString());
+    persistSequence(
+      activeReceiveSequenceId.current,
+      legacyReceiveSequenceId,
+      receiveSequence.current.toString(),
+    );
     const key = sessionKey.current;
     if (!key) throw new Error("The session key is not available.");
     const header = frame.slice(0, 3);
@@ -304,7 +352,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       frame.slice(HEADER_LENGTH),
     );
     return { frameType: frame[2], payload: new Uint8Array(plaintext) };
-  }, [receiveSequenceId, shareId]);
+  }, [legacyReceiveSequenceId, shareId]);
 
   useEffect(() => {
     if (!joinResult || joinResult.state !== "connected" || !noticeAccepted || !terminalHost.current) return;
