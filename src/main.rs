@@ -20,7 +20,8 @@ use grip::error::{CliRuntimeError, GripError};
 use grip::http_proxy::HttpForwarder;
 use grip::runtime::task::spawn_task;
 use grip::ssh_share::{
-    random_token, SessionCipher, FRAME_CONTROL, FRAME_CREDIT, FRAME_RESIZE, FRAME_TERMINAL,
+    random_token, SessionCipher, FRAME_CONTROL, FRAME_CREDIT, FRAME_REPLAY, FRAME_RESIZE,
+    FRAME_TERMINAL,
 };
 use grip::status::{render_live, render_plain, StatusSnapshot};
 use miette::Report;
@@ -772,6 +773,8 @@ async fn run_ssh_share_session(
     let mut ring = VecDeque::<u8>::with_capacity(SSH_RING_BUFFER_BYTES);
     let mut pending_output = VecDeque::<u8>::new();
     let mut credit = 0u64;
+    let mut replay_remaining = 0usize;
+    let mut replay_end_pending = false;
     let mut owner_takeover = false;
     let local_shell_target = matches!(&config.target, SshTarget::LocalPty { .. });
     let mut target_available = true;
@@ -809,7 +812,15 @@ async fn run_ssh_share_session(
                     ring.push_back(byte);
                     pending_output.push_back(byte);
                 }
-                flush_ssh_output(&mut pending_output, &mut credit, &mut cipher, &mut ws_tx).await?;
+                flush_ssh_output(
+                    &mut pending_output,
+                    &mut credit,
+                    &mut replay_remaining,
+                    &mut replay_end_pending,
+                    &mut cipher,
+                    &mut ws_tx,
+                )
+                .await?;
             }
             event = events.recv() => {
                 match event {
@@ -940,8 +951,18 @@ async fn run_ssh_share_session(
                                     for chunk in replay.chunks(SSH_PTY_READ_CHUNK_BYTES) {
                                         pending_output.extend(chunk);
                                     }
+                                    replay_remaining = replay.len();
+                                    replay_end_pending = true;
                                 }
-                                flush_ssh_output(&mut pending_output, &mut credit, &mut cipher, &mut ws_tx).await?;
+                                flush_ssh_output(
+                                    &mut pending_output,
+                                    &mut credit,
+                                    &mut replay_remaining,
+                                    &mut replay_end_pending,
+                                    &mut cipher,
+                                    &mut ws_tx,
+                                )
+                                .await?;
                             }
                             grip::ssh_share::FRAME_PING => {
                                 let pong = cipher.encrypt(grip::ssh_share::FRAME_PING, &payload)
@@ -1117,6 +1138,8 @@ async fn connect_ssh_agent(
 async fn flush_ssh_output<S>(
     pending: &mut VecDeque<u8>,
     credit: &mut u64,
+    replay_remaining: &mut usize,
+    replay_end_pending: &mut bool,
     cipher: &mut SessionCipher,
     sender: &mut S,
 ) -> Result<(), GripError>
@@ -1125,18 +1148,43 @@ where
     S::Error: std::fmt::Display,
 {
     while *credit > 0 && !pending.is_empty() {
-        let amount = pending
+        let is_replay = *replay_remaining > 0;
+        let mut amount = pending
             .len()
             .min((*credit).min(SSH_PTY_READ_CHUNK_BYTES as u64) as usize);
+        if is_replay {
+            amount = amount.min(*replay_remaining);
+        }
         let chunk: Vec<u8> = pending.drain(..amount).collect();
         let encrypted = cipher
-            .encrypt(FRAME_TERMINAL, &chunk)
+            .encrypt(
+                if is_replay {
+                    FRAME_REPLAY
+                } else {
+                    FRAME_TERMINAL
+                },
+                &chunk,
+            )
             .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
         sender
             .send(ClientWsMessage::Binary(encrypted))
             .await
             .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
         *credit -= amount as u64;
+        if is_replay {
+            *replay_remaining -= amount;
+        }
+    }
+    if *replay_end_pending && *replay_remaining == 0 {
+        let state = serde_json::json!({"type":"replay_end"});
+        let encrypted = cipher
+            .encrypt(FRAME_CONTROL, state.to_string().as_bytes())
+            .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+        sender
+            .send(ClientWsMessage::Binary(encrypted))
+            .await
+            .map_err(|error| CliRuntimeError::SshSessionFailed(error.to_string()))?;
+        *replay_end_pending = false;
     }
     Ok(())
 }

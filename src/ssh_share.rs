@@ -436,6 +436,7 @@ pub const FRAME_RESIZE: u8 = 0x02;
 pub const FRAME_CONTROL: u8 = 0x03;
 pub const FRAME_PING: u8 = 0x04;
 pub const FRAME_CREDIT: u8 = 0x05;
+pub const FRAME_REPLAY: u8 = 0x06;
 
 pub struct SessionCipher {
     cipher: Aes256Gcm,

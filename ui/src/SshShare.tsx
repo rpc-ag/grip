@@ -15,6 +15,7 @@ const FRAME_RESIZE = 0x02;
 const FRAME_CONTROL = 0x03;
 const FRAME_PING = 0x04;
 const FRAME_CREDIT = 0x05;
+const FRAME_REPLAY = 0x06;
 const HEADER_LENGTH = 11;
 const INITIAL_CREDIT_BYTES = 256 * 1024;
 const CREDIT_ACK_THRESHOLD = 64 * 1024;
@@ -124,6 +125,7 @@ export function SshShare({ shareId }: { shareId: string }) {
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const pendingCredit = useRef(0);
   const outgoingFrames = useRef<Promise<void>>(Promise.resolve());
+  const replaying = useRef(false);
 
   const keyStorageId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}`, [shareId]);
   const legacySendSequenceId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}.send`, [shareId]);
@@ -425,7 +427,8 @@ export function SshShare({ shareId }: { shareId: string }) {
       const frame = new Uint8Array(event.data);
       const queued = incomingFrames.current.then(async () => {
         const { frameType, payload } = await decryptFrame(frame);
-          if (frameType === FRAME_TERMINAL) {
+          if (frameType === FRAME_REPLAY || frameType === FRAME_TERMINAL) {
+            if (frameType === FRAME_REPLAY) replaying.current = true;
             await enqueueTerminalWrite(payload, () => {
               pendingCredit.current += payload.length;
               if (pendingCredit.current >= CREDIT_ACK_THRESHOLD && socket.readyState === WebSocket.OPEN) {
@@ -439,6 +442,7 @@ export function SshShare({ shareId }: { shareId: string }) {
           }
           if (frameType === FRAME_CONTROL) {
             const control = JSON.parse(new TextDecoder().decode(payload)) as { type?: string; message?: string };
+            if (control.type === "replay_end") replaying.current = false;
             if (control.type === "session_closed") setStatus("The owner ended this share");
             if (control.type === "target_exited") setStatus("Terminal target ended; waiting for the owner to restart it");
             if (control.type === "target_restarting") setStatus("The shell exited; starting a fresh terminal");
@@ -461,7 +465,7 @@ export function SshShare({ shareId }: { shareId: string }) {
     };
 
     const inputSubscription = terminal.onData((data) => {
-      if (joinResult.read_only || ownerHasControl || socket.readyState !== WebSocket.OPEN) return;
+      if (replaying.current || joinResult.read_only || ownerHasControl || socket.readyState !== WebSocket.OPEN) return;
       if ((data.includes("\n") || data.includes("\r")) && data.length > 1 &&
           !window.confirm(`Send ${data.length} characters, including line breaks, to the shared terminal?`)) return;
       if (data.length >= 1_000 && !window.confirm(`Send ${data.length} characters to the shared terminal?`)) return;
