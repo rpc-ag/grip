@@ -70,6 +70,9 @@ takeover notice. You can type directly in the browser terminal while the owner
 is watching.
 Press `Ctrl+K` or `q` to end the share and terminate the local PTY process
 group. `Ctrl+C` also ends the share while the owner is in watch mode.
+Typing `exit` in the default local shell starts a fresh shell on the same
+share. If an `--ssh` or `--docker` target exits, the share stays open; press
+`Ctrl+R` in the owner terminal to restart that target.
 If all browser participants disconnect, the local terminal stays available for
 15 minutes for reconnection. Shares expire after one hour by default.
 

@@ -392,6 +392,9 @@ export function SshShare({ shareId }: { shareId: string }) {
           if (frameType === FRAME_CONTROL) {
             const control = JSON.parse(new TextDecoder().decode(payload)) as { type?: string; message?: string };
             if (control.type === "session_closed") setStatus("The owner ended this share");
+            if (control.type === "target_exited") setStatus("Terminal target ended; waiting for the owner to restart it");
+            if (control.type === "target_restarting") setStatus("The shell exited; starting a fresh terminal");
+            if (control.type === "target_restarted") setStatus("Terminal target restarted");
             if (control.type === "owner_takeover") {
               const enabled = Boolean((control as { enabled?: boolean }).enabled);
               setOwnerHasControl(enabled);
