@@ -274,6 +274,10 @@ fn spawn_local_pty(target: &SshTarget) -> Result<PtyRuntime, GripError> {
     };
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
+    // NO_COLOR is inherited from the owner's login shell. It makes TUIs such
+    // as Codex deliberately emit a monochrome interface even though Grip's
+    // browser terminal supports ANSI and truecolor output.
+    command.env_remove("NO_COLOR");
 
     let child = pair.slave.spawn_command(command).map_err(|error| {
         CliRuntimeError::SshSessionFailed(format!("could not start local target: {error}"))

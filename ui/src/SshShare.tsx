@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 const JOIN_ROUTE = (shareId: string) => `/v1/ssh-shares/${shareId}/join`;
@@ -320,6 +321,13 @@ export function SshShare({ shareId }: { shareId: string }) {
     terminal.loadAddon(fit);
     terminal.loadAddon(new WebLinksAddon());
     terminal.open(terminalHost.current);
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      terminal.loadAddon(webgl);
+    } catch {
+      // Keep xterm's built-in renderer when WebGL is unavailable.
+    }
     fit.fit();
     terminalRef.current = terminal;
     let disposed = false;
