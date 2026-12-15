@@ -223,8 +223,7 @@ th {
 }
 
 .ssh-share-shell {
-  height: 100vh;
-  height: 100dvh;
+  height: var(--grip-ssh-viewport-height, 100dvh);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -236,19 +235,39 @@ th {
   background: #0b1020;
 }
 
+.ssh-share-shell.is-driving {
+  border-top: 2px solid #34d399;
+}
+
+.ssh-share-shell.is-watching {
+  border-top: 2px solid #fbbf24;
+}
+
 .ssh-share-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  min-height: 38px;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 36px;
+  height: 36px;
+  overflow: hidden;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.ssh-share-header div {
+.ssh-share-header-title,
+.ssh-share-header-status {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.ssh-share-header-status {
+  justify-content: flex-end;
+  overflow: hidden;
 }
 
 .ssh-share-header span,
@@ -256,6 +275,19 @@ th {
   color: #9ca3af;
   font-size: 12px;
 }
+
+.ssh-share-latency {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #64748b;
+}
+
+.ssh-share-latency.good { background: #34d399; }
+.ssh-share-latency.medium { background: #fbbf24; }
+.ssh-share-latency.slow { background: #f87171; }
 
 .ssh-share-consent {
   display: flex;
@@ -267,6 +299,20 @@ th {
   border-radius: 8px;
   background: #121a2d;
   font-size: 13px;
+}
+
+.ssh-share-consent.is-joined {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+}
+
+.ssh-share-info summary {
+  cursor: pointer;
+  color: #bac4d5;
+}
+
+.ssh-share-info[open] p {
+  flex-basis: 100%;
 }
 
 .ssh-share-consent p {
@@ -306,7 +352,7 @@ th {
   min-width: 0;
   min-height: 0;
   padding: 12px;
-  overflow: hidden;
+  overflow: auto;
   border: 1px solid #27344d;
   border-radius: 8px;
   background: #0b1020;
@@ -314,6 +360,15 @@ th {
 
 .ssh-share-terminal .xterm {
   height: 100%;
+}
+
+.ssh-share-terminal.is-wide .xterm {
+  width: max-content;
+  min-width: max-content;
+}
+
+.ssh-share-keybar {
+  display: none;
 }
 
 .ssh-share-readonly {
@@ -325,11 +380,92 @@ th {
 
 @media (max-width: 640px) {
   .ssh-share-shell {
-    padding: 8px;
+    gap: 6px;
+    padding: 6px;
   }
 
   .ssh-share-header {
-    align-items: flex-start;
-    flex-direction: column;
+    gap: 6px;
+    min-height: 32px;
+    height: 32px;
+  }
+
+  .ssh-share-header-title,
+  .ssh-share-header-status {
+    gap: 5px;
+  }
+
+  .ssh-share-header-title strong {
+    font-size: 12px;
+  }
+
+  .ssh-share-header-title span,
+  .ssh-share-header-status .ssh-share-status {
+    font-size: 10px;
+  }
+
+  .ssh-share-shell.keyboard-open .ssh-share-header {
+    display: none;
+  }
+
+  .ssh-share-shell.keyboard-open.is-driving:not(.target-exited) .ssh-share-consent.is-joined,
+  .ssh-share-shell.keyboard-open.is-watching:not(.target-exited) .ssh-share-consent.is-joined {
+    display: none;
+  }
+
+  .ssh-share-terminal {
+    padding: 4px;
+  }
+
+  .ssh-share-terminal.is-wide {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+  }
+
+  .ssh-share-keybar {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 4px 2px;
+    border: 1px solid #27344d;
+    border-radius: 8px;
+    background: #121a2d;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
+
+  .ssh-share-keybar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ssh-share-keybar button {
+    min-width: 38px;
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 1px solid #35415b;
+    border-radius: 6px;
+    background: #1b2740;
+    color: #e5e7eb;
+    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .ssh-share-keybar button.active,
+  .ssh-share-keybar button[aria-pressed="true"] {
+    border-color: #34d399;
+    background: #124b3d;
+    color: #d1fae5;
+  }
+
+  .ssh-share-font-size {
+    flex: 0 0 auto;
+    color: #bac4d5;
+    font: 10px ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 }

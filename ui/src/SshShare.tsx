@@ -123,8 +123,18 @@ export function SshShare({ shareId }: { shareId: string }) {
   const [ownerHasControl, setOwnerHasControl] = useState(false);
   const [targetExited, setTargetExited] = useState(false);
   const [targetRestarting, setTargetRestarting] = useState(false);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [ctrlSticky, setCtrlSticky] = useState(false);
+  const [altSticky, setAltSticky] = useState(false);
+  const [wideColumns, setWideColumns] = useState<number | null>(null);
+  const [fontSize, setFontSize] = useState(12);
   const targetExitedRef = useRef(false);
   const targetRestartingRef = useRef(false);
+  const ctrlStickyRef = useRef(false);
+  const altStickyRef = useRef(false);
+  const wideColumnsRef = useRef<number | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const pendingCredit = useRef(0);
@@ -136,6 +146,38 @@ export function SshShare({ shareId }: { shareId: string }) {
   const legacyReceiveSequenceId = useMemo(() => `${SESSION_KEY_PREFIX}${shareId}.receive`, [shareId]);
   const activeSendSequenceId = useRef(legacySendSequenceId);
   const activeReceiveSequenceId = useRef(legacyReceiveSequenceId);
+
+  useEffect(() => {
+    const visualViewport = window.visualViewport;
+    const initialHeight = window.innerHeight;
+    const updateViewport = () => {
+      const visibleHeight = visualViewport?.height ?? window.innerHeight;
+      const offsetTop = visualViewport?.offsetTop ?? 0;
+      document.documentElement.style.setProperty(
+        "--grip-ssh-viewport-height",
+        `${Math.round(visibleHeight + offsetTop)}px`,
+      );
+      const keyboardVisible =
+        window.innerWidth <= 640 &&
+        initialHeight - (visibleHeight + offsetTop) > 140;
+      setKeyboardOpen(keyboardVisible);
+    };
+    const onFocus = () => window.requestAnimationFrame(updateViewport);
+    updateViewport();
+    window.addEventListener("resize", updateViewport);
+    visualViewport?.addEventListener("resize", updateViewport);
+    visualViewport?.addEventListener("scroll", updateViewport);
+    terminalHost.current?.addEventListener("focusin", onFocus);
+    terminalHost.current?.addEventListener("focusout", onFocus);
+    return () => {
+      window.removeEventListener("resize", updateViewport);
+      visualViewport?.removeEventListener("resize", updateViewport);
+      visualViewport?.removeEventListener("scroll", updateViewport);
+      terminalHost.current?.removeEventListener("focusin", onFocus);
+      terminalHost.current?.removeEventListener("focusout", onFocus);
+      document.documentElement.style.removeProperty("--grip-ssh-viewport-height");
+    };
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.slice(1));
@@ -367,7 +409,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       cursorBlink: true,
       convertEol: false,
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-      fontSize: 14,
+      fontSize: 12,
       theme: TERMINAL_THEME,
       scrollback: 2_000,
     });
@@ -375,6 +417,14 @@ export function SshShare({ shareId }: { shareId: string }) {
     terminal.loadAddon(fit);
     terminal.loadAddon(new WebLinksAddon());
     terminal.open(terminalHost.current);
+    const mobileInput = terminalHost.current.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea");
+    if (mobileInput) {
+      mobileInput.setAttribute("autocorrect", "off");
+      mobileInput.setAttribute("autocapitalize", "none");
+      mobileInput.setAttribute("autocomplete", "off");
+      mobileInput.setAttribute("data-gramm", "false");
+      mobileInput.spellcheck = false;
+    }
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
@@ -383,7 +433,13 @@ export function SshShare({ shareId }: { shareId: string }) {
       // Keep xterm's built-in renderer when WebGL is unavailable.
     }
     fit.fit();
+    fitRef.current = fit;
     terminalRef.current = terminal;
+    const fitToHost = () => {
+      const dimensions = fit.proposeDimensions();
+      if (!dimensions) return;
+      terminal.resize(wideColumnsRef.current ?? dimensions.cols, dimensions.rows);
+    };
     let disposed = false;
     let terminalOperations = Promise.resolve();
     const enqueueTerminalOperation = (operation: () => void | Promise<void>) => {
@@ -476,7 +532,8 @@ export function SshShare({ shareId }: { shareId: string }) {
           }
           if (frameType === FRAME_PING && payload.length === 8) {
             const sentAt = Number(new DataView(payload.buffer, payload.byteOffset, 8).getBigUint64(0, false));
-            setStatus(`Connected · ${Math.max(0, Date.now() - sentAt)} ms RTT`);
+            setLatencyMs(Math.max(0, Date.now() - sentAt));
+            setStatus("Connected");
           }
       });
       incomingFrames.current = queued.catch((cause: unknown) => {
@@ -486,6 +543,19 @@ export function SshShare({ shareId }: { shareId: string }) {
 
     const inputSubscription = terminal.onData((data) => {
       if (replaying.current || targetExitedRef.current || targetRestartingRef.current || joinResult.read_only || ownerHasControl || socket.readyState !== WebSocket.OPEN) return;
+      if (data.length === 1 && ctrlStickyRef.current) {
+        const character = data.toUpperCase();
+        if (character >= "@" && character <= "_") {
+          data = String.fromCharCode(character.charCodeAt(0) - 64);
+          ctrlStickyRef.current = false;
+          setCtrlSticky(false);
+        }
+      }
+      if (data.length === 1 && altStickyRef.current) {
+        data = `\x1b${data}`;
+        altStickyRef.current = false;
+        setAltSticky(false);
+      }
       if ((data.includes("\n") || data.includes("\r")) && data.length > 1 &&
           !window.confirm(`Send ${data.length} characters, including line breaks, to the shared terminal?`)) return;
       if (data.length >= 1_000 && !window.confirm(`Send ${data.length} characters to the shared terminal?`)) return;
@@ -505,7 +575,7 @@ export function SshShare({ shareId }: { shareId: string }) {
       fitScheduled = true;
       window.requestAnimationFrame(() => {
         fitScheduled = false;
-        void enqueueTerminalOperation(() => fit.fit());
+        void enqueueTerminalOperation(fitToHost);
       });
     });
     observer.observe(terminalHost.current);
@@ -520,51 +590,139 @@ export function SshShare({ shareId }: { shareId: string }) {
       terminal.dispose();
       socketRef.current = null;
       terminalRef.current = null;
+      fitRef.current = null;
     };
   }, [decryptFrame, encryptFrame, sendEncryptedFrame, joinResult, noticeAccepted, ownerHasControl, shareId]);
 
+  const sendMobileInput = useCallback((value: string) => {
+    const socket = socketRef.current;
+    if (!joinResult || joinResult.state !== "connected" || joinResult.read_only || ownerHasControl ||
+        targetExited || targetRestarting || !socket || socket.readyState !== WebSocket.OPEN) return;
+    if ((value.includes("\n") || value.includes("\r")) && value.length > 1 &&
+        !window.confirm(`Send ${value.length} characters, including line breaks, to the shared terminal?`)) return;
+    void sendEncryptedFrame(socket, FRAME_TERMINAL, new TextEncoder().encode(value));
+    window.requestAnimationFrame(() => terminalRef.current?.focus());
+  }, [joinResult, ownerHasControl, sendEncryptedFrame, targetExited, targetRestarting]);
+
+  const refitTerminal = useCallback(() => {
+    const terminal = terminalRef.current;
+    const fit = fitRef.current;
+    const dimensions = fit?.proposeDimensions();
+    if (!terminal || !dimensions) return;
+    terminal.resize(wideColumnsRef.current ?? dimensions.cols, dimensions.rows);
+  }, []);
+
+  const adjustFontSize = (delta: number) => {
+    setFontSize((current) => {
+      const next = Math.max(10, Math.min(18, current + delta));
+      if (terminalRef.current) terminalRef.current.options.fontSize = next;
+      window.requestAnimationFrame(() => {
+        refitTerminal();
+        terminalRef.current?.focus();
+      });
+      return next;
+    });
+  };
+
+  const toggleWideMode = () => {
+    const next = wideColumns === null ? 80 : wideColumns === 80 ? 120 : null;
+    wideColumnsRef.current = next;
+    setWideColumns(next);
+    window.requestAnimationFrame(() => {
+      refitTerminal();
+      terminalRef.current?.focus();
+    });
+  };
+
+  const copySelection = async () => {
+    const selection = terminalRef.current?.getSelection();
+    if (!selection) return;
+    try {
+      await navigator.clipboard.writeText(selection);
+      terminalRef.current?.focus();
+    } catch {
+      setError("Clipboard access is unavailable in this browser.");
+    }
+  };
+
+  const pasteClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) sendMobileInput(text);
+    } catch {
+      setError("Clipboard access is unavailable in this browser.");
+    }
+  };
+
+  const joined = joinResult?.state === "connected";
+  const readOnly = Boolean(joinResult?.read_only || ownerHasControl);
+  const latencyClass = latencyMs === null ? "unknown" : latencyMs < 100 ? "good" : latencyMs <= 300 ? "medium" : "slow";
+  const shellClasses = [
+    "ssh-share-shell",
+    joined ? (readOnly ? "is-watching" : "is-driving") : "",
+    keyboardOpen && joined ? "keyboard-open" : "",
+    wideColumns ? "wide-terminal" : "",
+    targetExited ? "target-exited" : "",
+  ].filter(Boolean).join(" ");
+
   return (
-    <main className="ssh-share-shell">
+    <main className={shellClasses}>
       <header className="ssh-share-header">
-        <div>
+        <div className="ssh-share-header-title">
           <strong>Grip SSH</strong>
-          <span>Share {shareId.slice(0, 8)}</span>
+          <span>{shareId.slice(0, 8)}</span>
         </div>
-        <span className="ssh-share-status">{status}</span>
-        {joinResult && <span className="ssh-share-status">
-          {joinResult.read_only || ownerHasControl ? "Watch only" : "You are driving"}
-          {remainingSeconds !== null && ` · Expires ${Math.floor(remainingSeconds / 60)}m ${remainingSeconds % 60}s`}
-        </span>}
+        <div className="ssh-share-header-status">
+          <span className="ssh-share-status">
+            <i className={`ssh-share-latency ${latencyClass}`} aria-hidden="true" />
+            {status}{latencyMs !== null && ` · ${latencyMs}ms`}
+          </span>
+          {joinResult && <span className="ssh-share-status">
+            {readOnly ? "Watching" : "Driving"}
+          </span>}
+          {remainingSeconds !== null && remainingSeconds <= 300 && (
+            <span className="ssh-share-status ssh-share-expiry">
+              {remainingSeconds === 0 ? "Expired" : `Expires ${Math.floor(remainingSeconds / 60)}m ${remainingSeconds % 60}s`}
+            </span>
+          )}
+        </div>
       </header>
-      <section className="ssh-share-consent" aria-live="polite">
-        <strong>The owner can watch this terminal session.</strong>
-        <p>Commands echoed in the terminal and terminal output are visible to the owner. Hidden password input is not mirrored.</p>
-        {shareInfo && <p>
-          {shareInfo.read_only ? "This is a read-only share." : "One participant will be able to drive the terminal; other viewers are read-only."}
-          {shareInfo.require_approval ? " The owner must approve your request." : ""}
-          {remainingSeconds !== null ? ` Expires in ${Math.floor(remainingSeconds / 60)}m ${remainingSeconds % 60}s.` : ""}
-        </p>}
+      <section className={`ssh-share-consent${joinResult ? " is-joined" : ""}`} aria-live="polite">
         {!joinResult && (
-          <label>
-            <input
-              type="checkbox"
-              checked={noticeAccepted}
-              onChange={(event) => setNoticeAccepted(event.target.checked)}
-            />
-            I understand the owner can observe this session.
-          </label>
+          <>
+            <strong>The owner can watch this terminal session.</strong>
+            <p>Commands echoed in the terminal and terminal output are visible to the owner. Hidden password input is not mirrored.</p>
+            {shareInfo && <p>
+              {shareInfo.read_only ? "This is a read-only share." : "One participant will be able to drive the terminal; other viewers are read-only."}
+              {shareInfo.require_approval ? " The owner must approve your request." : ""}
+              {remainingSeconds !== null ? ` Expires in ${Math.floor(remainingSeconds / 60)}m ${remainingSeconds % 60}s.` : ""}
+            </p>}
+            <label>
+              <input
+                type="checkbox"
+                checked={noticeAccepted}
+                onChange={(event) => setNoticeAccepted(event.target.checked)}
+              />
+              I understand the owner can observe this session.
+            </label>
+            <button type="button" disabled={!noticeAccepted || busy} onClick={() => void join()}>
+              {busy ? "Joining…" : "Join terminal"}
+            </button>
+          </>
         )}
-        {!joinResult && (
-          <button type="button" disabled={!noticeAccepted || busy} onClick={() => void join()}>
-            {busy ? "Joining…" : "Join terminal"}
-          </button>
+        {joinResult && (
+          <details className="ssh-share-info">
+            <summary>ⓘ Session info</summary>
+            <p>The owner can watch terminal output and visible command echo. Hidden password input is not mirrored.</p>
+            <p>{readOnly ? "You are watching this shared terminal." : "You are driving; other participants are read-only."}</p>
+          </details>
         )}
         {joinResult?.state === "pending_approval" && (
           <button type="button" disabled={busy} onClick={() => void join()}>
             Check approval
           </button>
         )}
-        {joinResult?.state === "connected" && targetExited && !joinResult.read_only && !ownerHasControl && (
+        {joined && targetExited && !readOnly && (
           <button
             type="button"
             disabled={targetRestarting || socketRef.current?.readyState !== WebSocket.OPEN}
@@ -586,10 +744,30 @@ export function SshShare({ shareId }: { shareId: string }) {
         )}
         {error && <p role="alert">{error}</p>}
       </section>
-      <div className="ssh-share-terminal" ref={terminalHost} aria-label="Shared terminal" />
-        {(joinResult?.read_only || ownerHasControl) && (
-          <p className="ssh-share-readonly">{ownerHasControl ? "Owner has taken control" : "Read-only session"}</p>
-        )}
+      <div className={`ssh-share-terminal${wideColumns ? " is-wide" : ""}`} ref={terminalHost} aria-label="Shared terminal" />
+      {joined && (
+        <div className="ssh-share-keybar" role="toolbar" aria-label="Terminal keys">
+          <button type="button" onClick={() => sendMobileInput("\x1b")}>Esc</button>
+          <button type="button" onClick={() => sendMobileInput("\t")}>Tab</button>
+          <button type="button" aria-pressed={ctrlSticky} className={ctrlSticky ? "active" : ""}
+            onClick={() => { const next = !ctrlStickyRef.current; ctrlStickyRef.current = next; setCtrlSticky(next); terminalRef.current?.focus(); }}>Ctrl</button>
+          <button type="button" aria-pressed={altSticky} className={altSticky ? "active" : ""}
+            onClick={() => { const next = !altStickyRef.current; altStickyRef.current = next; setAltSticky(next); terminalRef.current?.focus(); }}>Alt</button>
+          <button type="button" aria-label="Arrow up" onClick={() => sendMobileInput("\x1b[A")}>↑</button>
+          <button type="button" aria-label="Arrow down" onClick={() => sendMobileInput("\x1b[B")}>↓</button>
+          <button type="button" aria-label="Arrow left" onClick={() => sendMobileInput("\x1b[D")}>←</button>
+          <button type="button" aria-label="Arrow right" onClick={() => sendMobileInput("\x1b[C")}>→</button>
+          <button type="button" onClick={() => sendMobileInput("\x03")}>^C</button>
+          <button type="button" aria-label="Copy selection" onClick={() => void copySelection()}>Copy</button>
+          <button type="button" aria-label="Paste from clipboard" onClick={() => void pasteClipboard()}>Paste</button>
+          <button type="button" aria-label="Decrease font size" onClick={() => adjustFontSize(-1)}>A−</button>
+          <span className="ssh-share-font-size">{fontSize}px</span>
+          <button type="button" aria-label="Increase font size" onClick={() => adjustFontSize(1)}>A+</button>
+          <button type="button" aria-pressed={wideColumns !== null} onClick={toggleWideMode}>
+            {wideColumns === null ? "Wide 80" : wideColumns === 80 ? "Wide 120" : "Fit"}
+          </button>
+        </div>
+      )}
     </main>
   );
 }
